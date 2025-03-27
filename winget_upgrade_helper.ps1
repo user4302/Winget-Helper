@@ -37,7 +37,7 @@ function Get-DownloadsFolderPath {
 }
 
 # Function to download updates offline (Note: winget does not support this directly)
-function Download-UpdatesOffline {
+function Download-OfflineInstallers {
     param (
         [string]$BaseDownloadDirectory,
         [array]$UpgradesList
@@ -90,7 +90,7 @@ function Install-AllUpdates {
 }
 
 # Function to export updates to a text file
-function Export-UpdatesToFile {
+function Export-UpdateList {
     param (
         [string]$DirectoryPath,
         [array]$AvailableUpgrades
@@ -120,7 +120,7 @@ function Export-UpdatesToFile {
 }
 
 # Function to download or install packages from a file
-function Download-PackagesFromFile {
+function Import-UpdateList {
     param (
         [string]$DirectoryPath
     )
@@ -175,8 +175,8 @@ function Download-PackagesFromFile {
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
-        # Use the existing Download-UpdatesOffline function
-        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir -UpgradesList $packages
+        # Use the existing Download-OfflineInstallers function
+        Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $packages
     } elseif ($choice -eq 'i') {
         Install-AllUpdates -UpgradesList $packages
     } elseif ($choice -eq 'm') {
@@ -193,7 +193,7 @@ while ($true) {
     Write-Host " Winget Update Helper Menu"
     Write-Host "=============================="
     Write-Host "1. Show available updates"
-    Write-Host "2. Download packages from file"
+    Write-Host "2. Import updates from file"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
@@ -203,7 +203,7 @@ while ($true) {
         break
     } elseif ($initialChoice -eq '2') {
         $directoryPath = Read-Host "Enter the directory path containing .wuh files"
-        Download-PackagesFromFile -DirectoryPath $directoryPath
+        Import-UpdateList -DirectoryPath $directoryPath
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
@@ -224,8 +224,8 @@ while ($true) {
     Write-Host "=============================="
     Write-Host " Update Options"
     Write-Host "=============================="
-    Write-Host "d. Download updates offline"
-    Write-Host "i. Install updates directly"
+    Write-Host "d. Download offline installers"
+    Write-Host "i. Install updates"
     Write-Host "e. Export updates to file"
     Write-Host "m. Return to main menu"
     Write-Host "=============================="
@@ -237,7 +237,7 @@ while ($true) {
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
-        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir -UpgradesList $updates
+        Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $updates
     } elseif ($choice -eq 'i') {
         Install-AllUpdates -UpgradesList $updates
     } elseif ($choice -eq 'e') {
@@ -245,7 +245,7 @@ while ($true) {
         if ([string]::IsNullOrWhiteSpace($exportDir)) {
             $exportDir = $defaultDownloadDir
         }
-        Export-UpdatesToFile -DirectoryPath $exportDir -AvailableUpgrades $updates
+        Export-UpdateList -DirectoryPath $exportDir -AvailableUpgrades $updates
     } elseif ($choice -eq 'm') {
         Write-Host "Returning to main menu."
         continue
