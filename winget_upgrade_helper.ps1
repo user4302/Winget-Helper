@@ -200,12 +200,12 @@ while ($true) {
     Write-Host " Winget Update Helper Menu"
     Write-Host "=============================="
     Write-Host "1. Show available updates"
-    Write-Host "2. Exit"
     Write-Host "3. Download packages from file"
+    Write-Host "0. Exit"
     Write-Host "=============================="
 
-    $initialChoice = Read-Host "Please enter your choice (1, 2, or 3)"
-    if ($initialChoice -eq '2') {
+    $initialChoice = Read-Host "Please enter your choice (1, 3, or 0)"
+    if ($initialChoice -eq '0') {
         Write-Host "Exiting."
         break
     } elseif ($initialChoice -eq '3') {
@@ -214,8 +214,8 @@ while ($true) {
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
-        Write-Host "Invalid choice. Exiting."
-        break
+        Write-Host "Invalid choice. Returning to main menu."
+        continue
     }
 
     $updates = List-WingetUpdates
