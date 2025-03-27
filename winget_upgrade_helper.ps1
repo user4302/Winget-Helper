@@ -117,6 +117,60 @@ function Export-UpdatesToFile {
     }
 }
 
+# Function to download or install packages from a file
+function Download-PackagesFromFile {
+    param (
+        [string]$FilePath
+    )
+    if (-Not (Test-Path -Path $FilePath)) {
+        Write-Host "File not found: $FilePath" -ForegroundColor Red
+        return
+    }
+
+    # Import the CSV file
+    $packages = Import-Csv -Path $FilePath
+
+    # Display the packages in a table
+    Write-Host "Packages available in the file:"
+    $packages | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
+
+    # Prompt the user to choose an action
+    Write-Host "=============================="
+    Write-Host " Package Options"
+    Write-Host "=============================="
+    Write-Host "d. Download packages"
+    Write-Host "i. Install packages"
+    Write-Host "m. Return to main menu"
+    Write-Host "=============================="
+
+    $choice = Read-Host "Please enter your choice (d, i, or m)"
+    if ($choice -eq 'd') {
+        $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
+        $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
+        if ([string]::IsNullOrWhiteSpace($downloadDir)) {
+            $downloadDir = $defaultDownloadDir
+        }
+        # Use the existing Download-UpdatesOffline function
+        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir
+    } elseif ($choice -eq 'i') {
+        foreach ($package in $packages) {
+            Write-Host "Installing $($package.Name) version $($package.Available)..."
+            $wingetCommand = "winget install --id `"$($package.Id)`" --version `"$($package.Available)`" --accept-package-agreements --accept-source-agreements"
+            Invoke-Expression $wingetCommand
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "Successfully installed $($package.Name) version $($package.Available)." -ForegroundColor Green
+            } else {
+                Write-Host "Failed to install $($package.Name) version $($package.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+            }
+        }
+    } elseif ($choice -eq 'm') {
+        Write-Host "Returning to main menu."
+        return
+    } else {
+        Write-Host "Invalid choice. Returning to main menu."
+    }
+}
+
 # Main script execution loop
 while ($true) {
     Write-Host "=============================="
@@ -124,12 +178,18 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "1. Show available updates"
     Write-Host "2. Exit"
+    Write-Host "3. Download packages from file"
     Write-Host "=============================="
 
-    $initialChoice = Read-Host "Please enter your choice (1 or 2)"
+    $initialChoice = Read-Host "Please enter your choice (1, 2, or 3)"
     if ($initialChoice -eq '2') {
         Write-Host "Exiting."
         break
+    } elseif ($initialChoice -eq '3') {
+        $filePath = Read-Host "Enter the path to the file containing package information"
+        Download-PackagesFromFile -FilePath $filePath
+        Read-Host "Press Enter to return to the main menu..."
+        continue
     } elseif ($initialChoice -ne '1') {
         Write-Host "Invalid choice. Exiting."
         break
