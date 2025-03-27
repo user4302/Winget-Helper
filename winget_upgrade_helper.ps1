@@ -36,14 +36,14 @@ function Get-DownloadsFolderPath {
     return $downloadsFolder
 }
 
-# Function to download updates offline
+# Function to download updates offline (Note: winget does not support this directly)
 function Download-UpdatesOffline {
     param (
         [string]$BaseDownloadDirectory
     )
     $updates = List-WingetUpdates
     foreach ($update in $updates) {
-        $updateDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $update.Name
+        $updateDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $update.Id
         if (-Not (Test-Path -Path $updateDir)) {
             try {
                 New-Item -ItemType Directory -Path $updateDir -ErrorAction Stop | Out-Null
@@ -52,8 +52,16 @@ function Download-UpdatesOffline {
                 continue
             }
         }
-        Write-Host "Downloading $($update.Name) version $($update.Available) to $updateDir..."
-        $wingetCommand = "winget download --id $($update.Id) --version $($update.Available) --source winget --download-directory $updateDir --accept-package-agreements --accept-source-agreements"
+        
+        # Check if the file already exists
+        $existingFiles = Get-ChildItem -Path $updateDir -Filter "*.exe" -Recurse
+        if ($existingFiles.Count -gt 0) {
+            Write-Host "Files already exist for $($update.Name) in $updateDir. Skipping download." -ForegroundColor Yellow
+            continue
+        }
+
+        Write-Host "`nDownloading $($update.Name) version $($update.Available) to $updateDir..."
+        $wingetCommand = "winget download --id `"$($update.Id)`" --version `"$($update.Available)`" --download-directory `"$updateDir`""
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully downloaded $($update.Name) version $($update.Available)." -ForegroundColor Green
@@ -69,7 +77,7 @@ function Install-AllUpdates {
     $updates = List-WingetUpdates
     foreach ($update in $updates) {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
-        $wingetCommand = "winget install --id $($update.Id) --version $($update.Available) --accept-package-agreements --accept-source-agreements"
+        $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
