@@ -14,7 +14,7 @@ The Winget Upgrade Helper is a PowerShell script designed to simplify the proces
 
 - Windows 10 or later
 - Windows Package Manager (winget) installed
-- PowerShell 5.1 or later
+- PowerShell 7 or later
 
 ## Installation
 

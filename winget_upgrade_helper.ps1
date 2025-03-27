@@ -109,6 +109,18 @@ function Export-UpdateList {
         Write-Host "No updates available to export." -ForegroundColor Yellow
         return
     }
+
+    # Ensure the directory exists
+    if (-Not (Test-Path -Path $DirectoryPath)) {
+        try {
+            New-Item -ItemType Directory -Path $DirectoryPath -ErrorAction Stop | Out-Null
+            Write-Host "Created directory: $DirectoryPath" -ForegroundColor Green
+        } catch {
+            Write-Host "Failed to create directory $DirectoryPath. Error: $_" -ForegroundColor Red
+            return
+        }
+    }
+
     # Generate a file name with the current date and time
     $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
     $fileName = "upgradeList_$timestamp.wuh"
