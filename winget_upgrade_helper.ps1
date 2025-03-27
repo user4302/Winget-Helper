@@ -103,7 +103,14 @@ function Export-UpdatesToFile {
     $filePath = Join-Path -Path $DirectoryPath -ChildPath $fileName
 
     try {
-        $AvailableUpgrades | Format-Table -Property Name, Id, Version, Available, Source -AutoSize | Out-File -FilePath $filePath
+        # Create a header line
+        $header = "Name,Id,Version,Available,Source"
+        # Convert the updates to a CSV format string
+        $csvContent = $AvailableUpgrades | ConvertTo-Csv -NoTypeInformation | Select-Object -Skip 1
+        # Combine the header and CSV content
+        $outputContent = @($header) + $csvContent
+        # Write the content to the file
+        $outputContent | Out-File -FilePath $filePath -Encoding UTF8
         Write-Host "Updates exported to $filePath" -ForegroundColor Green
     } catch {
         Write-Host "Failed to export updates. Error: $_" -ForegroundColor Red
