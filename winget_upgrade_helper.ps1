@@ -2,7 +2,11 @@
 function List-WingetUpdates {
     Write-Host "Checking for available updates..."
     $wingetOutput = winget upgrade
-    $filteredOutput = $wingetOutput | Where-Object { $_ -notmatch "Γûê" -and $_ -notmatch "Failed in attempting to update" -and $_ -notmatch "^Name\s+Id\s+Version\s+Available\s+Source$" } | Select-String -Pattern "^\s*(.+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$" | ForEach-Object {
+    $filteredOutput = $wingetOutput | Where-Object { 
+            $_ -notmatch "Γûê" -and 
+            $_ -notmatch "Failed in attempting to update" -and 
+            $_ -notmatch "^Name\s+Id\s+Version\s+Available\s+Source$" 
+        } | Select-String -Pattern "^\s*(.+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$" | ForEach-Object {
         if ($_ -match "^\s*(.+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$") {
             [PSCustomObject]@{
                 Name = $matches[1]
