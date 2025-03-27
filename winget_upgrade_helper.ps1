@@ -99,7 +99,7 @@ function Export-UpdatesToFile {
     }
     # Generate a file name with the current date and time
     $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
-    $fileName = "upgradeList_$timestamp.txt"
+    $fileName = "upgradeList_$timestamp.wuh"
     $filePath = Join-Path -Path $DirectoryPath -ChildPath $fileName
 
     try {
@@ -120,15 +120,38 @@ function Export-UpdatesToFile {
 # Function to download or install packages from a file
 function Download-PackagesFromFile {
     param (
-        [string]$FilePath
+        [string]$DirectoryPath
     )
-    if (-Not (Test-Path -Path $FilePath)) {
-        Write-Host "File not found: $FilePath" -ForegroundColor Red
+    if (-Not (Test-Path -Path $DirectoryPath)) {
+        Write-Host "Directory not found: $DirectoryPath" -ForegroundColor Red
         return
     }
 
+    # Get all .wuh files in the directory
+    $wuhFiles = Get-ChildItem -Path $DirectoryPath -Filter "*.wuh"
+    if ($wuhFiles.Count -eq 0) {
+        Write-Host "No .wuh files found in the directory." -ForegroundColor Yellow
+        return
+    }
+
+    # If multiple files exist, prompt the user to select one
+    if ($wuhFiles.Count -gt 1) {
+        Write-Host "Multiple .wuh files found. Please select one:"
+        for ($i = 0; $i -lt $wuhFiles.Count; $i++) {
+            Write-Host "$($i + 1). $($wuhFiles[$i].Name)"
+        }
+        $fileChoice = Read-Host "Enter the number of the file you want to use"
+        if (-not [int]::TryParse($fileChoice, [ref]$null) -or $fileChoice -lt 1 -or $fileChoice -gt $wuhFiles.Count) {
+            Write-Host "Invalid selection. Returning to main menu."
+            return
+        }
+        $selectedFile = $wuhFiles[$fileChoice - 1].FullName
+    } else {
+        $selectedFile = $wuhFiles[0].FullName
+    }
+
     # Import the CSV file
-    $packages = Import-Csv -Path $FilePath
+    $packages = Import-Csv -Path $selectedFile
 
     # Display the packages in a table
     Write-Host "Packages available in the file:"
@@ -186,8 +209,8 @@ while ($true) {
         Write-Host "Exiting."
         break
     } elseif ($initialChoice -eq '3') {
-        $filePath = Read-Host "Enter the path to the file containing package information"
-        Download-PackagesFromFile -FilePath $filePath
+        $directoryPath = Read-Host "Enter the directory path containing .wuh files"
+        Download-PackagesFromFile -DirectoryPath $directoryPath
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
