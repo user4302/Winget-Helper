@@ -29,6 +29,13 @@ function List-WingetUpdates {
     return $filteredOutput
 }
 
+# Function to get the actual Downloads folder path
+function Get-DownloadsFolderPath {
+    $shell = New-Object -ComObject Shell.Application
+    $downloadsFolder = $shell.Namespace('shell:Downloads').Self.Path
+    return $downloadsFolder
+}
+
 # Function to download updates offline
 function Download-UpdatesOffline {
     param (
@@ -38,17 +45,38 @@ function Download-UpdatesOffline {
     foreach ($update in $updates) {
         $updateDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $update.Name
         if (-Not (Test-Path -Path $updateDir)) {
-            New-Item -ItemType Directory -Path $updateDir | Out-Null
+            try {
+                New-Item -ItemType Directory -Path $updateDir -ErrorAction Stop | Out-Null
+            } catch {
+                Write-Host "Failed to create directory $updateDir. Error: $_" -ForegroundColor Red
+                continue
+            }
         }
-        Write-Host "Downloading $($update.Name) to $updateDir..."
-        winget install --id $update.Id --source winget --location $updateDir --accept-package-agreements --accept-source-agreements
+        Write-Host "Downloading $($update.Name) version $($update.Available) to $updateDir..."
+        $wingetCommand = "winget download --id $($update.Id) --version $($update.Available) --source winget --download-directory $updateDir --accept-package-agreements --accept-source-agreements"
+        Invoke-Expression $wingetCommand
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Successfully downloaded $($update.Name) version $($update.Available)." -ForegroundColor Green
+        } else {
+            Write-Host "Failed to download $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+        }
     }
 }
 
 # Function to update and install all updates
 function Install-AllUpdates {
     Write-Host "Upgrading all packages..."
-    winget upgrade --all --accept-package-agreements --accept-source-agreements
+    $updates = List-WingetUpdates
+    foreach ($update in $updates) {
+        Write-Host "Installing $($update.Name) version $($update.Available)..."
+        $wingetCommand = "winget install --id $($update.Id) --version $($update.Available) --accept-package-agreements --accept-source-agreements"
+        Invoke-Expression $wingetCommand
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
+        } else {
+            Write-Host "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+        }
+    }
 }
 
 # Main script execution
@@ -87,7 +115,7 @@ Write-Host "=============================="
 
 $choice = Read-Host "Please enter your choice (d or i)"
 if ($choice -eq 'd') {
-    $defaultDownloadDir = Join-Path -Path ([Environment]::GetFolderPath('Downloads')) -ChildPath "Winget"
+    $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
     $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
     if ([string]::IsNullOrWhiteSpace($downloadDir)) {
         $downloadDir = $defaultDownloadDir
