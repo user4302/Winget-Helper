@@ -39,10 +39,10 @@ function Get-DownloadsFolderPath {
 # Function to download updates offline (Note: winget does not support this directly)
 function Download-UpdatesOffline {
     param (
-        [string]$BaseDownloadDirectory
+        [string]$BaseDownloadDirectory,
+        [array]$UpgradesList
     )
-    $updates = List-WingetUpdates
-    foreach ($update in $updates) {
+    foreach ($update in $UpgradesList) {
         $updateDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $update.Id
         if (-Not (Test-Path -Path $updateDir)) {
             try {
@@ -73,9 +73,11 @@ function Download-UpdatesOffline {
 
 # Function to update and install all updates
 function Install-AllUpdates {
-    Write-Host "Upgrading all packages..."
-    $updates = List-WingetUpdates
-    foreach ($update in $updates) {
+    param (
+        [array]$UpgradesList
+    )
+    Write-Host "Upgrading all packages from the provided list..."
+    foreach ($update in $UpgradesList) {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
         $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
         Invoke-Expression $wingetCommand
@@ -174,18 +176,9 @@ function Download-PackagesFromFile {
             $downloadDir = $defaultDownloadDir
         }
         # Use the existing Download-UpdatesOffline function
-        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir
+        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir -UpgradesList $packages
     } elseif ($choice -eq 'i') {
-        foreach ($package in $packages) {
-            Write-Host "Installing $($package.Name) version $($package.Available)..."
-            $wingetCommand = "winget install --id `"$($package.Id)`" --version `"$($package.Available)`" --accept-package-agreements --accept-source-agreements"
-            Invoke-Expression $wingetCommand
-            if ($LASTEXITCODE -eq 0) {
-                Write-Host "Successfully installed $($package.Name) version $($package.Available)." -ForegroundColor Green
-            } else {
-                Write-Host "Failed to install $($package.Name) version $($package.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
-            }
-        }
+        Install-AllUpdates -UpgradesList $packages
     } elseif ($choice -eq 'm') {
         Write-Host "Returning to main menu."
         return
@@ -200,15 +193,15 @@ while ($true) {
     Write-Host " Winget Update Helper Menu"
     Write-Host "=============================="
     Write-Host "1. Show available updates"
-    Write-Host "3. Download packages from file"
+    Write-Host "2. Download packages from file"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
-    $initialChoice = Read-Host "Please enter your choice (1, 3, or 0)"
+    $initialChoice = Read-Host "Please enter your choice (1, 2, or 0)"
     if ($initialChoice -eq '0') {
         Write-Host "Exiting."
         break
-    } elseif ($initialChoice -eq '3') {
+    } elseif ($initialChoice -eq '2') {
         $directoryPath = Read-Host "Enter the directory path containing .wuh files"
         Download-PackagesFromFile -DirectoryPath $directoryPath
         Read-Host "Press Enter to return to the main menu..."
@@ -244,9 +237,9 @@ while ($true) {
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
-        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir
+        Download-UpdatesOffline -BaseDownloadDirectory $downloadDir -UpgradesList $updates
     } elseif ($choice -eq 'i') {
-        Install-AllUpdates
+        Install-AllUpdates -UpgradesList $updates
     } elseif ($choice -eq 'e') {
         $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
         if ([string]::IsNullOrWhiteSpace($exportDir)) {
