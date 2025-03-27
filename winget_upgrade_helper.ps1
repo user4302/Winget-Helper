@@ -53,10 +53,10 @@ function Download-OfflineInstallers {
             }
         }
         
-        # Check if the file already exists
-        $existingFiles = Get-ChildItem -Path $updateDir -Filter "*.exe" -Recurse
+        # Check if the main installer file already exists
+        $existingFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
         if ($existingFiles.Count -gt 0) {
-            Write-Host "Files already exist for $($update.Name) in $updateDir. Skipping download." -ForegroundColor Yellow
+            Write-Host "`nFiles already exist for $($update.Name) in $updateDir. Skipping download." -ForegroundColor Yellow
             continue
         }
 
@@ -67,6 +67,16 @@ function Download-OfflineInstallers {
             Write-Host "Successfully downloaded $($update.Name) version $($update.Available)." -ForegroundColor Green
         } else {
             Write-Host "Failed to download $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+        }
+
+        # Check for dependencies and skip if they already exist
+        $dependenciesDir = Join-Path -Path $updateDir -ChildPath "Dependencies"
+        if (Test-Path -Path $dependenciesDir) {
+            $existingDependencies = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+            if ($existingDependencies.Count -gt 0) {
+                Write-Host "Dependencies already exist for $($update.Name) in $dependenciesDir. Skipping dependency download." -ForegroundColor Yellow
+                continue
+            }
         }
     }
 }
