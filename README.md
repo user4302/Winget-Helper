@@ -27,6 +27,7 @@ The Winget Upgrade Helper is a PowerShell script designed to simplify the proces
    - Open PowerShell with administrative privileges.
    - Navigate to the directory containing `winget_upgrade_helper.ps1`.
    - Run the script using the command:
+
      ```powershell
      .\winget_upgrade_helper.ps1
      ```
@@ -63,4 +64,4 @@ Contributions are welcome! Please fork the repository and submit a pull request 
 
 ## Contact
 
-For questions or feedback, please contact [Your Name] at [Your Email].
+For questions or feedback, please contact me via GitLab. You can use the issues tab or other available methods within GitLab to reach out.
