@@ -87,6 +87,29 @@ function Install-AllUpdates {
     }
 }
 
+# Function to export updates to a text file
+function Export-UpdatesToFile {
+    param (
+        [string]$DirectoryPath,
+        [array]$AvailableUpgrades
+    )
+    if ($AvailableUpgrades.Count -eq 0) {
+        Write-Host "No updates available to export." -ForegroundColor Yellow
+        return
+    }
+    # Generate a file name with the current date and time
+    $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
+    $fileName = "upgradeList_$timestamp.txt"
+    $filePath = Join-Path -Path $DirectoryPath -ChildPath $fileName
+
+    try {
+        $AvailableUpgrades | Format-Table -Property Name, Id, Version, Available, Source -AutoSize | Out-File -FilePath $filePath
+        Write-Host "Updates exported to $filePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to export updates. Error: $_" -ForegroundColor Red
+    }
+}
+
 # Main script execution loop
 while ($true) {
     Write-Host "=============================="
@@ -120,11 +143,13 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "d. Download updates offline"
     Write-Host "i. Install updates directly"
+    Write-Host "e. Export updates to file"
+    Write-Host "m. Return to main menu"
     Write-Host "=============================="
 
-    $choice = Read-Host "Please enter your choice (d or i)"
+    $choice = Read-Host "Please enter your choice (d, i, e, or m)"
+    $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
     if ($choice -eq 'd') {
-        $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
@@ -132,6 +157,15 @@ while ($true) {
         Download-UpdatesOffline -BaseDownloadDirectory $downloadDir
     } elseif ($choice -eq 'i') {
         Install-AllUpdates
+    } elseif ($choice -eq 'e') {
+        $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
+        if ([string]::IsNullOrWhiteSpace($exportDir)) {
+            $exportDir = $defaultDownloadDir
+        }
+        Export-UpdatesToFile -DirectoryPath $exportDir -AvailableUpgrades $updates
+    } elseif ($choice -eq 'm') {
+        Write-Host "Returning to main menu."
+        continue
     } else {
         Write-Host "Invalid choice. Returning to main menu."
     }
