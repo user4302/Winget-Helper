@@ -4,8 +4,10 @@ function List-WingetUpdates {
     $wingetOutput = winget upgrade
     $filteredOutput = $wingetOutput | Where-Object { 
             $_ -notmatch "Γûê" -and 
-            $_ -notmatch "Failed in attempting to update" -and 
-            $_ -notmatch "^Name\s+Id\s+Version\s+Available\s+Source$" 
+            $_ -notmatch "Failed in attempting to" -and 
+            $_ -notmatch "^Name\s+Id\s+Version\s+Available\s+Source$" -and
+            $_ -notmatch "The following packages have an upgrade available" -and 
+            $_ -notmatch "^\d+\s+package\(s\)\s+have\s+version\s+numbers\s+that\s+cannot\s+be\s+determined.\s+Use\s+--include-unknown\s+to\s+see\s+all\s+results\.$"
         } | Select-String -Pattern "^\s*(.+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$" | ForEach-Object {
         if ($_ -match "^\s*(.+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$") {
             [PSCustomObject]@{
