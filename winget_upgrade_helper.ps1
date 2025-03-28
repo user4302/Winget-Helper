@@ -392,7 +392,7 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "1. Show available updates"
     Write-Host "2. Import updates from file"
-    # Write-Host "3. Install offline updates"
+    Write-Host "3. Install offline updates"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
@@ -409,10 +409,10 @@ while ($true) {
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -eq '3') {
-        # $baseDirectory = Read-Host "Enter the base directory path for offline updates"
-        # Log-Message "User entered base directory path: $baseDirectory" "input"
-        # Install-OfflineInstallers -BaseDirectory $baseDirectory
-        # Read-Host "Press Enter to return to the main menu..."
+        $baseDirectory = Read-Host "Enter the base directory path for offline updates"
+        Log-Message "User entered base directory path: $baseDirectory" "input"
+        Install-OfflineInstallers -BaseDirectory $baseDirectory
+        Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
         Write-Host "Invalid choice. Returning to main menu."
