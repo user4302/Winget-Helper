@@ -75,7 +75,7 @@ function Download-OfflineInstallers {
         }
         
         # Check if the main installer file already exists
-        $existingFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+        $existingFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
         if ($existingFiles.Count -gt 0) {
             Write-Host "`nFiles already exist for $($update.Name) in $updateDir. Skipping download." -ForegroundColor Yellow
             Log-Message "Files already exist for $($update.Name) in $updateDir. Skipping download." "output"
@@ -98,7 +98,7 @@ function Download-OfflineInstallers {
         # Check for dependencies and skip if they already exist
         $dependenciesDir = Join-Path -Path $updateDir -ChildPath "Dependencies"
         if (Test-Path -Path $dependenciesDir) {
-            $existingDependencies = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+            $existingDependencies = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
             if ($existingDependencies.Count -gt 0) {
                 Write-Host "Dependencies already exist for $($update.Name) in $dependenciesDir. Skipping dependency download." -ForegroundColor Yellow
                 Log-Message "Dependencies already exist for $($update.Name) in $dependenciesDir. Skipping dependency download." "output"
@@ -120,7 +120,7 @@ function Install-Dependencies {
         return
     }
 
-    $dependencyFiles = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+    $dependencyFiles = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
     if ($dependencyFiles.Count -eq 0) {
         Write-Host "No dependency files found in $dependenciesDir." -ForegroundColor Yellow
         Log-Message "No dependency files found in $dependenciesDir." "output"
@@ -128,28 +128,39 @@ function Install-Dependencies {
     }
 
     foreach ($file in $dependencyFiles) {
-        Write-Host "Installing dependency: $($file.Name)..."
-        Log-Message "Installing dependency: $($file.Name)..." "output"
-        $installCommand = ""
-        switch ($file.Extension) {
-            ".msi" { $installCommand = "msiexec /i `"$($file.FullName)`" /quiet /norestart" }
-            ".exe" { $installCommand = "`"$($file.FullName)`" /S /quiet /norestart" }
-            ".msix" { $installCommand = "Add-AppxPackage -Path `"$($file.FullName)`"" }
+        if ($file.Extension -eq ".zip") {
+            # Extract ZIP file
+            $extractPath = Join-Path -Path $dependenciesDir -ChildPath "Extracted"
+            Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
+            $filesToInstall = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+        } else {
+            $filesToInstall = @($file)
         }
 
-        if ($installCommand -ne "") {
-            try {
-                Invoke-Expression $installCommand
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Host "Successfully installed dependency: $($file.Name)." -ForegroundColor Green
-                    Log-Message "Successfully installed dependency: $($file.Name)." "success"
-                } else {
-                    Write-Host "Failed to install dependency: $($file.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
-                    Log-Message "Failed to install dependency: $($file.Name). Exit code: $LASTEXITCODE" "error"
+        foreach ($installFile in $filesToInstall) {
+            Write-Host "Installing dependency: $($installFile.Name)..."
+            Log-Message "Installing dependency: $($installFile.Name)..." "output"
+            $installCommand = ""
+            switch ($installFile.Extension) {
+                ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
+                ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
+                ".msix" { $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`"" }
+            }
+
+            if ($installCommand -ne "") {
+                try {
+                    Invoke-Expression $installCommand
+                    if ($LASTEXITCODE -eq 0) {
+                        Write-Host "Successfully installed dependency: $($installFile.Name)." -ForegroundColor Green
+                        Log-Message "Successfully installed dependency: $($installFile.Name)." "success"
+                    } else {
+                        Write-Host "Failed to install dependency: $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
+                        Log-Message "Failed to install dependency: $($installFile.Name). Exit code: $LASTEXITCODE" "error"
+                    }
+                } catch {
+                    Write-Host "Error during installation of dependency: $($installFile.Name). Error: $_" -ForegroundColor Red
+                    Log-Message "Error during installation of dependency: $($installFile.Name). Error: $_" "error"
                 }
-            } catch {
-                Write-Host "Error during installation of dependency: $($file.Name). Error: $_" -ForegroundColor Red
-                Log-Message "Error during installation of dependency: $($file.Name). Error: $_" "error"
             }
         }
     }
@@ -169,29 +180,42 @@ function Install-UpdatesAndDependencies {
         
         # Check for the update file type and install accordingly
         $updateDir = Join-Path -Path $BaseDirectory -ChildPath $update.Id
-        $updateFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+        $updateFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
         
         foreach ($file in $updateFiles) {
-            $installCommand = ""
-            switch ($file.Extension) {
-                ".msi" { $installCommand = "msiexec /i `"$($file.FullName)`" /quiet /norestart" }
-                ".exe" { $installCommand = "`"$($file.FullName)`" /S /quiet /norestart" }
-                ".msix" { $installCommand = "Add-AppxPackage -Path `"$($file.FullName)`"" }
+            if ($file.Extension -eq ".zip") {
+                # Extract ZIP file
+                $extractPath = Join-Path -Path $updateDir -ChildPath "Extracted"
+                Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
+                $filesToInstall = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+            } else {
+                $filesToInstall = @($file)
             }
 
-            if ($installCommand -ne "") {
-                try {
-                    Invoke-Expression $installCommand
-                    if ($LASTEXITCODE -eq 0) {
-                        Write-Host "Successfully installed $($file.Name)." -ForegroundColor Green
-                        Log-Message "Successfully installed $($file.Name)." "success"
-                    } else {
-                        Write-Host "Failed to install $($file.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
-                        Log-Message "Failed to install $($file.Name). Exit code: $LASTEXITCODE" "error"
+            foreach ($installFile in $filesToInstall) {
+                Write-Host "Installing $($installFile.Name)..."
+                Log-Message "Installing $($installFile.Name)..." "output"
+                $installCommand = ""
+                switch ($installFile.Extension) {
+                    ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
+                    ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
+                    ".msix" { $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`"" }
+                }
+
+                if ($installCommand -ne "") {
+                    try {
+                        Invoke-Expression $installCommand
+                        if ($LASTEXITCODE -eq 0) {
+                            Write-Host "Successfully installed $($installFile.Name)." -ForegroundColor Green
+                            Log-Message "Successfully installed $($installFile.Name)." "success"
+                        } else {
+                            Write-Host "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
+                            Log-Message "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" "error"
+                        }
+                    } catch {
+                        Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
+                        Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
                     }
-                } catch {
-                    Write-Host "Error during installation of $($file.Name). Error: $_" -ForegroundColor Red
-                    Log-Message "Error during installation of $($file.Name). Error: $_" "error"
                 }
             }
         }
