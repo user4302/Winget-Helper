@@ -1,7 +1,25 @@
+# Function to log messages to a file
+function Log-Message {
+    param (
+        [string]$Message,
+        [string]$Tag
+    )
+    $timestamp = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    $logMessage = "[$timestamp][$Tag] $Message"
+    $logDirectory = Join-Path -Path (Get-Location) -ChildPath "logs"
+    if (-Not (Test-Path -Path $logDirectory)) {
+        New-Item -ItemType Directory -Path $logDirectory | Out-Null
+    }
+    $logFile = Join-Path -Path $logDirectory -ChildPath "$(Get-Date -Format 'yyyyMMdd').log"
+    $logMessage | Out-File -FilePath $logFile -Append -Encoding UTF8
+}
+
 # Function to list available updates
 function List-WingetUpdates {
     Write-Host "Checking for available updates..."
+    Log-Message "Checking for available updates..." "output"
     $wingetOutput = winget upgrade
+    Log-Message $wingetOutput "winget output"
     $filteredOutput = $wingetOutput | Where-Object { 
             $_ -notmatch "Γûê" -and 
             $_ -notmatch "Failed in attempting to" -and 
@@ -33,6 +51,7 @@ function List-WingetUpdates {
 function Get-DownloadsFolderPath {
     $shell = New-Object -ComObject Shell.Application
     $downloadsFolder = $shell.Namespace('shell:Downloads').Self.Path
+    Log-Message "Downloads folder path: $downloadsFolder" "system"
     return $downloadsFolder
 }
 
@@ -47,8 +66,10 @@ function Download-OfflineInstallers {
         if (-Not (Test-Path -Path $updateDir)) {
             try {
                 New-Item -ItemType Directory -Path $updateDir -ErrorAction Stop | Out-Null
+                Log-Message "Created directory $updateDir" "system"
             } catch {
                 Write-Host "Failed to create directory $updateDir. Error: $_" -ForegroundColor Red
+                Log-Message "Failed to create directory $updateDir. Error: $_" "error"
                 continue
             }
         }
@@ -57,16 +78,21 @@ function Download-OfflineInstallers {
         $existingFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
         if ($existingFiles.Count -gt 0) {
             Write-Host "`nFiles already exist for $($update.Name) in $updateDir. Skipping download." -ForegroundColor Yellow
+            Log-Message "Files already exist for $($update.Name) in $updateDir. Skipping download." "output"
             continue
         }
 
         Write-Host "`nDownloading $($update.Name) version $($update.Available) to $updateDir..."
+        Log-Message "Downloading $($update.Name) version $($update.Available) to $updateDir..." "output"
         $wingetCommand = "winget download --id `"$($update.Id)`" --version `"$($update.Available)`" --download-directory `"$updateDir`""
+        Log-Message $wingetCommand "winget command"
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully downloaded $($update.Name) version $($update.Available)." -ForegroundColor Green
+            Log-Message "Successfully downloaded $($update.Name) version $($update.Available)." "success"
         } else {
             Write-Host "Failed to download $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+            Log-Message "Failed to download $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" "error"
         }
 
         # Check for dependencies and skip if they already exist
@@ -75,6 +101,7 @@ function Download-OfflineInstallers {
             $existingDependencies = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
             if ($existingDependencies.Count -gt 0) {
                 Write-Host "Dependencies already exist for $($update.Name) in $dependenciesDir. Skipping dependency download." -ForegroundColor Yellow
+                Log-Message "Dependencies already exist for $($update.Name) in $dependenciesDir. Skipping dependency download." "output"
                 continue
             }
         }
@@ -87,14 +114,19 @@ function Install-AllUpdates {
         [array]$UpgradesList
     )
     Write-Host "Upgrading all packages from the provided list..."
+    Log-Message "Upgrading all packages from the provided list..." "output"
     foreach ($update in $UpgradesList) {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
+        Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
         $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
+        Log-Message $wingetCommand "winget command"
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
+            Log-Message "Successfully installed $($update.Name) version $($update.Available)." "success"
         } else {
             Write-Host "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+            Log-Message "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" "error"
         }
     }
 }
@@ -107,6 +139,7 @@ function Export-UpdateList {
     )
     if ($AvailableUpgrades.Count -eq 0) {
         Write-Host "No updates available to export." -ForegroundColor Yellow
+        Log-Message "No updates available to export." "output"
         return
     }
     # Generate a file name with the current date and time
@@ -124,8 +157,10 @@ function Export-UpdateList {
         # Write the content to the file
         $outputContent | Out-File -FilePath $filePath -Encoding UTF8
         Write-Host "Updates exported to $filePath" -ForegroundColor Green
+        Log-Message "Updates exported to $filePath" "success"
     } catch {
         Write-Host "Failed to export updates. Error: $_" -ForegroundColor Red
+        Log-Message "Failed to export updates. Error: $_" "error"
     }
 }
 
@@ -136,6 +171,7 @@ function Import-UpdateList {
     )
     if (-Not (Test-Path -Path $DirectoryPath)) {
         Write-Host "Directory not found: $DirectoryPath" -ForegroundColor Red
+        Log-Message "Directory not found: $DirectoryPath" "error"
         return
     }
 
@@ -143,18 +179,23 @@ function Import-UpdateList {
     $wuhFiles = Get-ChildItem -Path $DirectoryPath -Filter "*.wuh"
     if ($wuhFiles.Count -eq 0) {
         Write-Host "No .wuh files found in the directory." -ForegroundColor Yellow
+        Log-Message "No .wuh files found in the directory." "output"
         return
     }
 
     # If multiple files exist, prompt the user to select one
     if ($wuhFiles.Count -gt 1) {
         Write-Host "Multiple .wuh files found. Please select one:"
+        Log-Message "Multiple .wuh files found. Please select one:" "output"
         for ($i = 0; $i -lt $wuhFiles.Count; $i++) {
             Write-Host "$($i + 1). $($wuhFiles[$i].Name)"
+            Log-Message "$($i + 1). $($wuhFiles[$i].Name)" "output"
         }
         $fileChoice = Read-Host "Enter the number of the file you want to use"
+        Log-Message "User selected file number: $fileChoice" "input"
         if (-not [int]::TryParse($fileChoice, [ref]$null) -or $fileChoice -lt 1 -or $fileChoice -gt $wuhFiles.Count) {
             Write-Host "Invalid selection. Returning to main menu."
+            Log-Message "Invalid selection. Returning to main menu." "error"
             return
         }
         $selectedFile = $wuhFiles[$fileChoice - 1].FullName
@@ -164,9 +205,11 @@ function Import-UpdateList {
 
     # Import the CSV file
     $packages = Import-Csv -Path $selectedFile
+    Log-Message "Imported packages from file: $selectedFile" "system"
 
     # Display the packages in a table
     Write-Host "Packages available in the file:"
+    Log-Message "Packages available in the file:" "output"
     $packages | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
 
     # Prompt the user to choose an action
@@ -179,9 +222,11 @@ function Import-UpdateList {
     Write-Host "=============================="
 
     $choice = Read-Host "Please enter your choice (d, i, or m)"
+    Log-Message "User choice: $choice" "input"
     if ($choice -eq 'd') {
         $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
+        Log-Message "User entered download directory: $downloadDir" "input"
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
@@ -191,9 +236,11 @@ function Import-UpdateList {
         Install-AllUpdates -UpgradesList $packages
     } elseif ($choice -eq 'm') {
         Write-Host "Returning to main menu."
+        Log-Message "Returning to main menu." "output"
         return
     } else {
         Write-Host "Invalid choice. Returning to main menu."
+        Log-Message "Invalid choice. Returning to main menu." "error"
     }
 }
 
@@ -208,27 +255,33 @@ while ($true) {
     Write-Host "=============================="
 
     $initialChoice = Read-Host "Please enter your choice (1, 2, or 0)"
+    Log-Message "User initial choice: $initialChoice" "input"
     if ($initialChoice -eq '0') {
         Write-Host "Exiting."
+        Log-Message "Exiting." "output"
         break
     } elseif ($initialChoice -eq '2') {
         $directoryPath = Read-Host "Enter the directory path containing .wuh files"
+        Log-Message "User entered directory path: $directoryPath" "input"
         Import-UpdateList -DirectoryPath $directoryPath
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
         Write-Host "Invalid choice. Returning to main menu."
+        Log-Message "Invalid choice. Returning to main menu." "error"
         continue
     }
 
     $updates = List-WingetUpdates
     if ($updates.Count -eq 0) {
         Write-Host "No updates available." -ForegroundColor Green
+        Log-Message "No updates available." "output"
         Read-Host "Press Enter to return to the main menu..."
         continue
     }
 
     Write-Host "Available updates:"
+    Log-Message "Available updates:" "output"
     $updates | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
 
     Write-Host "=============================="
@@ -241,9 +294,11 @@ while ($true) {
     Write-Host "=============================="
 
     $choice = Read-Host "Please enter your choice (d, i, e, or m)"
+    Log-Message "User choice: $choice" "input"
     $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
     if ($choice -eq 'd') {
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
+        Log-Message "User entered download directory: $downloadDir" "input"
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
@@ -252,15 +307,18 @@ while ($true) {
         Install-AllUpdates -UpgradesList $updates
     } elseif ($choice -eq 'e') {
         $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
+        Log-Message "User entered export directory: $exportDir" "input"
         if ([string]::IsNullOrWhiteSpace($exportDir)) {
             $exportDir = $defaultDownloadDir
         }
         Export-UpdateList -DirectoryPath $exportDir -AvailableUpgrades $updates
     } elseif ($choice -eq 'm') {
         Write-Host "Returning to main menu."
+        Log-Message "Returning to main menu." "output"
         continue
     } else {
         Write-Host "Invalid choice. Returning to main menu."
+        Log-Message "Invalid choice. Returning to main menu." "error"
     }
 
     # Pause before returning to the main menu
