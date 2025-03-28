@@ -108,26 +108,96 @@ function Download-OfflineInstallers {
     }
 }
 
-# Function to update and install all updates
-function Install-AllUpdates {
+# Function to install dependencies from the Dependencies folder
+function Install-Dependencies {
     param (
-        [array]$UpgradesList
+        [string]$BaseDirectory
     )
-    Write-Host "Upgrading all packages from the provided list..."
-    Log-Message "Upgrading all packages from the provided list..." "output"
+    $dependenciesDir = Join-Path -Path $BaseDirectory -ChildPath "Dependencies"
+    if (-Not (Test-Path -Path $dependenciesDir)) {
+        Write-Host "No dependencies directory found at $dependenciesDir." -ForegroundColor Yellow
+        Log-Message "No dependencies directory found at $dependenciesDir." "output"
+        return
+    }
+
+    $dependencyFiles = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+    if ($dependencyFiles.Count -eq 0) {
+        Write-Host "No dependency files found in $dependenciesDir." -ForegroundColor Yellow
+        Log-Message "No dependency files found in $dependenciesDir." "output"
+        return
+    }
+
+    foreach ($file in $dependencyFiles) {
+        Write-Host "Installing dependency: $($file.Name)..."
+        Log-Message "Installing dependency: $($file.Name)..." "output"
+        $installCommand = ""
+        switch ($file.Extension) {
+            ".msi" { $installCommand = "msiexec /i `"$($file.FullName)`" /quiet /norestart" }
+            ".exe" { $installCommand = "`"$($file.FullName)`" /S /quiet /norestart" }
+            ".msix" { $installCommand = "Add-AppxPackage -Path `"$($file.FullName)`"" }
+        }
+
+        if ($installCommand -ne "") {
+            try {
+                Invoke-Expression $installCommand
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host "Successfully installed dependency: $($file.Name)." -ForegroundColor Green
+                    Log-Message "Successfully installed dependency: $($file.Name)." "success"
+                } else {
+                    Write-Host "Failed to install dependency: $($file.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
+                    Log-Message "Failed to install dependency: $($file.Name). Exit code: $LASTEXITCODE" "error"
+                }
+            } catch {
+                Write-Host "Error during installation of dependency: $($file.Name). Error: $_" -ForegroundColor Red
+                Log-Message "Error during installation of dependency: $($file.Name). Error: $_" "error"
+            }
+        }
+    }
+}
+
+# Function to install both updates and dependencies
+function Install-UpdatesAndDependencies {
+    param (
+        [array]$UpgradesList,
+        [string]$BaseDirectory
+    )
+    Write-Host "Installing updates and dependencies..."
+    Log-Message "Installing updates and dependencies..." "output"
     foreach ($update in $UpgradesList) {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
         Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
-        $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
-        Log-Message $wingetCommand "winget input"
-        Invoke-Expression $wingetCommand
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
-            Log-Message "Successfully installed $($update.Name) version $($update.Available)." "success"
-        } else {
-            Write-Host "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
-            Log-Message "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" "error"
+        
+        # Check for the update file type and install accordingly
+        $updateDir = Join-Path -Path $BaseDirectory -ChildPath $update.Id
+        $updateFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+        
+        foreach ($file in $updateFiles) {
+            $installCommand = ""
+            switch ($file.Extension) {
+                ".msi" { $installCommand = "msiexec /i `"$($file.FullName)`" /quiet /norestart" }
+                ".exe" { $installCommand = "`"$($file.FullName)`" /S /quiet /norestart" }
+                ".msix" { $installCommand = "Add-AppxPackage -Path `"$($file.FullName)`"" }
+            }
+
+            if ($installCommand -ne "") {
+                try {
+                    Invoke-Expression $installCommand
+                    if ($LASTEXITCODE -eq 0) {
+                        Write-Host "Successfully installed $($file.Name)." -ForegroundColor Green
+                        Log-Message "Successfully installed $($file.Name)." "success"
+                    } else {
+                        Write-Host "Failed to install $($file.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
+                        Log-Message "Failed to install $($file.Name). Exit code: $LASTEXITCODE" "error"
+                    }
+                } catch {
+                    Write-Host "Error during installation of $($file.Name). Error: $_" -ForegroundColor Red
+                    Log-Message "Error during installation of $($file.Name). Error: $_" "error"
+                }
+            }
         }
+
+        # Install dependencies for each update
+        Install-Dependencies -BaseDirectory $updateDir
     }
 }
 
@@ -245,7 +315,9 @@ function Import-UpdateList {
         # Use the existing Download-OfflineInstallers function
         Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $packages
     } elseif ($choice -eq 'i') {
-        Install-AllUpdates -UpgradesList $packages
+        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        Log-Message "User entered base directory path: $baseDirectory" "input"
+        Install-UpdatesAndDependencies -UpgradesList $packages -BaseDirectory $baseDirectory
     } elseif ($choice -eq 'm') {
         Write-Host "Returning to main menu."
         Log-Message "Returning to main menu." "output"
@@ -263,10 +335,11 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "1. Show available updates"
     Write-Host "2. Import updates from file"
+    Write-Host "3. Install updates and dependencies"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
-    $initialChoice = Read-Host "Please enter your choice (1, 2, or 0)"
+    $initialChoice = Read-Host "Please enter your choice (1, 2, 3, or 0)"
     Log-Message "User initial choice: $initialChoice" "input"
     if ($initialChoice -eq '0') {
         Write-Host "Exiting."
@@ -276,6 +349,24 @@ while ($true) {
         $directoryPath = Read-Host "Enter the directory path containing .wuh files"
         Log-Message "User entered directory path: $directoryPath" "input"
         Import-UpdateList -DirectoryPath $directoryPath
+        Read-Host "Press Enter to return to the main menu..."
+        continue
+    } elseif ($initialChoice -eq '3') {
+        $updates = List-WingetUpdates
+        if ($updates.Count -eq 0) {
+            Write-Host "No updates available." -ForegroundColor Green
+            Log-Message "No updates available." "output"
+            Read-Host "Press Enter to return to the main menu..."
+            continue
+        }
+
+        Write-Host "Available updates:"
+        Log-Message "Available updates:" "output"
+        $updates | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
+
+        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        Log-Message "User entered base directory path: $baseDirectory" "input"
+        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
@@ -316,7 +407,9 @@ while ($true) {
         }
         Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $updates
     } elseif ($choice -eq 'i') {
-        Install-AllUpdates -UpgradesList $updates
+        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        Log-Message "User entered base directory path: $baseDirectory" "input"
+        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
     } elseif ($choice -eq 'e') {
         $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
         Log-Message "User entered export directory: $exportDir" "input"
