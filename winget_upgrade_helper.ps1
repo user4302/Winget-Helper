@@ -166,67 +166,7 @@ function Install-Dependencies {
     }
 }
 
-# Function to install both updates and dependencies
-function Install-UpdatesAndDependencies {
-    param (
-        [array]$UpgradesList,
-        [string]$BaseDirectory
-    )
-    Write-Host "Installing updates..."
-    Log-Message "Installing updates..." "output"
-    foreach ($update in $UpgradesList) {
-        Write-Host "Installing $($update.Name) version $($update.Available)..."
-        Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
-        
-        # Check for the update file type and install accordingly
-        $updateDir = Join-Path -Path $BaseDirectory -ChildPath $update.Id
-        $updateFiles = Get-ChildItem -Path $updateDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
-        
-        foreach ($file in $updateFiles) {
-            if ($file.Extension -eq ".zip") {
-                # Extract ZIP file
-                $extractPath = Join-Path -Path $updateDir -ChildPath "Extracted"
-                Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
-                $filesToInstall = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
-            } else {
-                $filesToInstall = @($file)
-            }
-
-            foreach ($installFile in $filesToInstall) {
-                Write-Host "Installing $($installFile.Name)..."
-                Log-Message "Installing $($installFile.Name)..." "output"
-                $installCommand = ""
-                switch ($installFile.Extension) {
-                    ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
-                    ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
-                    ".msix" { $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`"" }
-                }
-
-                if ($installCommand -ne "") {
-                    try {
-                        Invoke-Expression $installCommand
-                        if ($LASTEXITCODE -eq 0) {
-                            Write-Host "Successfully installed $($installFile.Name)." -ForegroundColor Green
-                            Log-Message "Successfully installed $($installFile.Name)." "success"
-                        } else {
-                            Write-Host "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
-                            Log-Message "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" "error"
-                        }
-                    } catch {
-                        Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
-                        Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
-                    }
-                }
-            }
-        }
-
-        # Install dependencies for each update
-        Install-Dependencies -BaseDirectory $updateDir
-    }
-}
-
-
-# Function to install offline installers from a specified directory
+# Function to install offline installers from a specified directory using a single gsudo session
 function Install-OfflineInstallers {
     param (
         [string]$BaseDirectory
@@ -234,8 +174,40 @@ function Install-OfflineInstallers {
     Write-Host "Installing offline installers from $BaseDirectory..."
     Log-Message "Installing offline installers from $BaseDirectory..." "output"
 
+    # Import the Appx module to ensure Add-AppxPackage is available
+    try {
+        Import-Module -Name Appx -UseWindowsPowerShell -ErrorAction Stop
+        Write-Host "Successfully imported Appx module." -ForegroundColor Green
+        Log-Message "Successfully imported Appx module." "system"
+    } catch {
+        Write-Host "Failed to import Appx module. Add-AppxPackage may not be supported." -ForegroundColor Yellow
+        Log-Message "Failed to import Appx module. Add-AppxPackage may not be supported." "error"
+    }
+
     # Generate a list of files to install
     $filesToInstall = Get-ChildItem -Path $BaseDirectory -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
+
+    # Create a temporary script file to hold installation commands
+    $tempScriptPath = [System.IO.Path]::GetTempFileName() + ".ps1"
+    $scriptContent = @()
+
+    # Include the Log-Message function in the temporary script
+    $scriptContent += @"
+function Log-Message {
+    param (
+        [string]`$Message,
+        [string]`$Tag
+    )
+    `$timestamp = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    `$logMessage = "[`$timestamp][`$Tag] `$Message"
+    `$logDirectory = Join-Path -Path (Get-Location) -ChildPath "logs"
+    if (-Not (Test-Path -Path `$logDirectory)) {
+        New-Item -ItemType Directory -Path `$logDirectory | Out-Null
+    }
+    `$logFile = Join-Path -Path `$logDirectory -ChildPath "$(Get-Date -Format 'yyyyMMdd').log"
+    `$logMessage | Out-File -FilePath `$logFile -Append -Encoding UTF8
+}
+"@
 
     foreach ($file in $filesToInstall) {
         if ($file.Extension -eq ".zip") {
@@ -248,43 +220,43 @@ function Install-OfflineInstallers {
         }
 
         foreach ($installFile in $extractedFiles) {
-            Write-Host "Installing $($installFile.Name)..."
-            Log-Message "Installing $($installFile.Name)..." "output"
             $installCommand = ""
             switch ($installFile.Extension) {
-                ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
-                ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
+                ".msi" {
+                    $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart"
+                }
+                ".exe" {
+                    $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart"
+                }
                 ".msix" {
-                    # Check if the platform supports Add-AppxPackage
-                    if (Get-Command Add-AppxPackage -ErrorAction SilentlyContinue) {
-                        $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`""
-                    } else {
-                        Write-Host "Add-AppxPackage is not supported on this platform." -ForegroundColor Yellow
-                        Log-Message "Add-AppxPackage is not supported on this platform." "error"
-                        continue
-                    }
+                    $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`""
                 }
             }
 
-            if ($installCommand -ne "") {
-                try {
-                    Invoke-Expression $installCommand
-                    if ($LASTEXITCODE -eq 0) {
-                        Write-Host "Successfully installed $($installFile.Name)." -ForegroundColor Green
-                        Log-Message "Successfully installed $($installFile.Name)." "success"
-                    } else {
-                        Write-Host "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
-                        Log-Message "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" "error"
-                    }
-                } catch {
-                    Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
-                    Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
-                }
+            if ($installCommand) {
+                $scriptContent += "Write-Host 'Installing $($installFile.Name)...'"
+                $scriptContent += "Log-Message 'Installing $($installFile.Name)...' 'output'"
+                $scriptContent += "& $installCommand"
+                $scriptContent += "if (`$LASTEXITCODE -eq 0) {"
+                $scriptContent += "    Write-Host 'Successfully installed $($installFile.Name).' -ForegroundColor Green"
+                $scriptContent += "    Log-Message 'Successfully installed $($installFile.Name).' 'success'"
+                $scriptContent += "} else {"
+                $scriptContent += "    Write-Host 'Failed to install $($installFile.Name). Exit code: `$LASTEXITCODE' -ForegroundColor Red"
+                $scriptContent += "    Log-Message 'Failed to install $($installFile.Name). Exit code: `$LASTEXITCODE' 'error'"
+                $scriptContent += "}"
             }
         }
     }
-}
 
+    # Write the script content to the temporary script file
+    $scriptContent | Out-File -FilePath $tempScriptPath -Encoding UTF8
+
+    # Execute the script using gsudo
+    Start-Process "gsudo" -ArgumentList "powershell", "-ExecutionPolicy", "Bypass", "-File", "`"$tempScriptPath`"" -Wait -NoNewWindow
+
+    # Clean up the temporary script file
+    Remove-Item -Path $tempScriptPath -Force
+}
 
 # Function to export updates to a text file
 function Export-UpdateList {
@@ -420,7 +392,7 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "1. Show available updates"
     Write-Host "2. Import updates from file"
-    Write-Host "3. Install offline updates"
+    # Write-Host "3. Install offline updates"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
@@ -437,10 +409,10 @@ while ($true) {
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -eq '3') {
-        $baseDirectory = Read-Host "Enter the base directory path for offline updates"
-        Log-Message "User entered base directory path: $baseDirectory" "input"
-        Install-OfflineInstallers -BaseDirectory $baseDirectory
-        Read-Host "Press Enter to return to the main menu..."
+        # $baseDirectory = Read-Host "Enter the base directory path for offline updates"
+        # Log-Message "User entered base directory path: $baseDirectory" "input"
+        # Install-OfflineInstallers -BaseDirectory $baseDirectory
+        # Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
         Write-Host "Invalid choice. Returning to main menu."
