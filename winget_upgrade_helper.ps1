@@ -225,6 +225,67 @@ function Install-UpdatesAndDependencies {
     }
 }
 
+
+# Function to install offline installers from a specified directory
+function Install-OfflineInstallers {
+    param (
+        [string]$BaseDirectory
+    )
+    Write-Host "Installing offline installers from $BaseDirectory..."
+    Log-Message "Installing offline installers from $BaseDirectory..." "output"
+
+    # Generate a list of files to install
+    $filesToInstall = Get-ChildItem -Path $BaseDirectory -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
+
+    foreach ($file in $filesToInstall) {
+        if ($file.Extension -eq ".zip") {
+            # Extract ZIP file
+            $extractPath = Join-Path -Path $BaseDirectory -ChildPath "Extracted"
+            Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
+            $extractedFiles = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
+        } else {
+            $extractedFiles = @($file)
+        }
+
+        foreach ($installFile in $extractedFiles) {
+            Write-Host "Installing $($installFile.Name)..."
+            Log-Message "Installing $($installFile.Name)..." "output"
+            $installCommand = ""
+            switch ($installFile.Extension) {
+                ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
+                ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
+                ".msix" {
+                    # Check if the platform supports Add-AppxPackage
+                    if (Get-Command Add-AppxPackage -ErrorAction SilentlyContinue) {
+                        $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`""
+                    } else {
+                        Write-Host "Add-AppxPackage is not supported on this platform." -ForegroundColor Yellow
+                        Log-Message "Add-AppxPackage is not supported on this platform." "error"
+                        continue
+                    }
+                }
+            }
+
+            if ($installCommand -ne "") {
+                try {
+                    Invoke-Expression $installCommand
+                    if ($LASTEXITCODE -eq 0) {
+                        Write-Host "Successfully installed $($installFile.Name)." -ForegroundColor Green
+                        Log-Message "Successfully installed $($installFile.Name)." "success"
+                    } else {
+                        Write-Host "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
+                        Log-Message "Failed to install $($installFile.Name). Exit code: $LASTEXITCODE" "error"
+                    }
+                } catch {
+                    Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
+                    Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
+                }
+            }
+        }
+    }
+}
+
+
 # Function to export updates to a text file
 function Export-UpdateList {
     param (
@@ -376,21 +437,9 @@ while ($true) {
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -eq '3') {
-        $updates = List-WingetUpdates
-        if ($updates.Count -eq 0) {
-            Write-Host "No updates available." -ForegroundColor Green
-            Log-Message "No updates available." "output"
-            Read-Host "Press Enter to return to the main menu..."
-            continue
-        }
-
-        Write-Host "Available updates:"
-        Log-Message "Available updates:" "output"
-        $updates | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
-
         $baseDirectory = Read-Host "Enter the base directory path for offline updates"
         Log-Message "User entered base directory path: $baseDirectory" "input"
-        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
+        Install-OfflineInstallers -BaseDirectory $baseDirectory
         Read-Host "Press Enter to return to the main menu..."
         continue
     } elseif ($initialChoice -ne '1') {
@@ -414,34 +463,34 @@ while ($true) {
     Write-Host "=============================="
     Write-Host " Update Options"
     Write-Host "=============================="
-    Write-Host "d. Download offline updates"
-    Write-Host "i. Install updates"
-    Write-Host "e. Export updates to file"
-    Write-Host "m. Return to main menu"
+    Write-Host "1. Download and install updates"
+    Write-Host "2. Download offline updates"
+    Write-Host "3. Export updates to file"
+    Write-Host "0. Return to main menu"
     Write-Host "=============================="
 
-    $choice = Read-Host "Please enter your choice (d, i, e, or m)"
+    $choice = Read-Host "Please enter your choice (1, 2, 3, or 4)"
     Log-Message "User choice: $choice" "input"
     $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
-    if ($choice -eq 'd') {
+    if ($choice -eq '1') {
+        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        Log-Message "User entered base directory path: $baseDirectory" "input"
+        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
+    } elseif ($choice -eq '2') {
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
         Log-Message "User entered download directory: $downloadDir" "input"
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
         Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $updates
-    } elseif ($choice -eq 'i') {
-        $baseDirectory = Read-Host "Enter the base directory path for offline updates"
-        Log-Message "User entered base directory path: $baseDirectory" "input"
-        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
-    } elseif ($choice -eq 'e') {
+    } elseif ($choice -eq '3') {
         $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
         Log-Message "User entered export directory: $exportDir" "input"
         if ([string]::IsNullOrWhiteSpace($exportDir)) {
             $exportDir = $defaultDownloadDir
         }
         Export-UpdateList -DirectoryPath $exportDir -AvailableUpgrades $updates
-    } elseif ($choice -eq 'm') {
+    } elseif ($choice -eq '0') {
         Write-Host "Returning to main menu."
         Log-Message "Returning to main menu." "output"
         continue
