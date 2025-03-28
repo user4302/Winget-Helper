@@ -85,7 +85,7 @@ function Download-OfflineInstallers {
         Write-Host "`nDownloading $($update.Name) version $($update.Available) to $updateDir..."
         Log-Message "Downloading $($update.Name) version $($update.Available) to $updateDir..." "output"
         $wingetCommand = "winget download --id `"$($update.Id)`" --version `"$($update.Available)`" --download-directory `"$updateDir`""
-        Log-Message $wingetCommand "winget command"
+        Log-Message $wingetCommand "winget input"
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully downloaded $($update.Name) version $($update.Available)." -ForegroundColor Green
@@ -119,7 +119,7 @@ function Install-AllUpdates {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
         Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
         $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
-        Log-Message $wingetCommand "winget command"
+        Log-Message $wingetCommand "winget input"
         Invoke-Expression $wingetCommand
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
