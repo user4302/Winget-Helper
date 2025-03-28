@@ -172,8 +172,8 @@ function Install-UpdatesAndDependencies {
         [array]$UpgradesList,
         [string]$BaseDirectory
     )
-    Write-Host "Installing updates and dependencies..."
-    Log-Message "Installing updates and dependencies..." "output"
+    Write-Host "Installing updates..."
+    Log-Message "Installing updates..." "output"
     foreach ($update in $UpgradesList) {
         Write-Host "Installing $($update.Name) version $($update.Available)..."
         Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
@@ -339,7 +339,7 @@ function Import-UpdateList {
         # Use the existing Download-OfflineInstallers function
         Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $packages
     } elseif ($choice -eq 'i') {
-        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        $baseDirectory = Read-Host "Enter the base directory path for updates"
         Log-Message "User entered base directory path: $baseDirectory" "input"
         Install-UpdatesAndDependencies -UpgradesList $packages -BaseDirectory $baseDirectory
     } elseif ($choice -eq 'm') {
@@ -359,7 +359,7 @@ while ($true) {
     Write-Host "=============================="
     Write-Host "1. Show available updates"
     Write-Host "2. Import updates from file"
-    Write-Host "3. Install updates and dependencies"
+    Write-Host "3. Install offline updates"
     Write-Host "0. Exit"
     Write-Host "=============================="
 
@@ -388,7 +388,7 @@ while ($true) {
         Log-Message "Available updates:" "output"
         $updates | Format-Table -Property Name, Id, Version, Available, Source -AutoSize
 
-        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        $baseDirectory = Read-Host "Enter the base directory path for offline updates"
         Log-Message "User entered base directory path: $baseDirectory" "input"
         Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
         Read-Host "Press Enter to return to the main menu..."
@@ -414,7 +414,7 @@ while ($true) {
     Write-Host "=============================="
     Write-Host " Update Options"
     Write-Host "=============================="
-    Write-Host "d. Download offline installers"
+    Write-Host "d. Download offline updates"
     Write-Host "i. Install updates"
     Write-Host "e. Export updates to file"
     Write-Host "m. Return to main menu"
@@ -431,7 +431,7 @@ while ($true) {
         }
         Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $updates
     } elseif ($choice -eq 'i') {
-        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
+        $baseDirectory = Read-Host "Enter the base directory path for offline updates"
         Log-Message "User entered base directory path: $baseDirectory" "input"
         Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
     } elseif ($choice -eq 'e') {
