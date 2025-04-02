@@ -171,8 +171,9 @@ function Install-OfflineInstallers {
     param (
         [string]$BaseDirectory
     )
-    Write-Host "Installing offline installers from $BaseDirectory..."
-    Log-Message "Installing offline installers from $BaseDirectory..." "output"
+
+    Write-Host "Installing files from $BaseDirectory..."
+    Log-Message "Installing files from $BaseDirectory..." "output"
 
     # Import the Appx module to ensure Add-AppxPackage is available
     try {
@@ -184,78 +185,67 @@ function Install-OfflineInstallers {
         Log-Message "Failed to import Appx module. Add-AppxPackage may not be supported." "error"
     }
 
-    # Generate a list of files to install
-    $filesToInstall = Get-ChildItem -Path $BaseDirectory -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
+    # Function to install a single file
+    function Install-File {
+        param (
+            [System.IO.FileInfo]$File
+        )
 
-    # Create a temporary script file to hold installation commands
-    $tempScriptPath = [System.IO.Path]::GetTempFileName() + ".ps1"
-    $scriptContent = @()
-
-    # Include the Log-Message function in the temporary script
-    $scriptContent += @"
-function Log-Message {
-    param (
-        [string]`$Message,
-        [string]`$Tag
-    )
-    `$timestamp = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-    `$logMessage = "[`$timestamp][`$Tag] `$Message"
-    `$logDirectory = Join-Path -Path (Get-Location) -ChildPath "logs"
-    if (-Not (Test-Path -Path `$logDirectory)) {
-        New-Item -ItemType Directory -Path `$logDirectory | Out-Null
-    }
-    `$logFile = Join-Path -Path `$logDirectory -ChildPath "$(Get-Date -Format 'yyyyMMdd').log"
-    `$logMessage | Out-File -FilePath `$logFile -Append -Encoding UTF8
-}
-"@
-
-    foreach ($file in $filesToInstall) {
-        if ($file.Extension -eq ".zip") {
-            # Extract ZIP file
-            $extractPath = Join-Path -Path $BaseDirectory -ChildPath "Extracted"
-            Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
-            $extractedFiles = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
-        } else {
-            $extractedFiles = @($file)
-        }
-
-        foreach ($installFile in $extractedFiles) {
-            $installCommand = ""
-            switch ($installFile.Extension) {
-                ".msi" {
-                    $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart"
-                }
-                ".exe" {
-                    $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart"
-                }
-                ".msix" {
-                    $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`""
+        $installCommand = ""
+        $process = $null
+        switch ($File.Extension.ToLower()) {
+            ".msi" {
+                $process = Start-Process -FilePath "msiexec" -ArgumentList "/i `"$($File.FullName)`" /quiet /norestart" -Wait -PassThru
+            }
+            ".exe" {
+                # Check if the installer supports silent installation
+                # Adjust the flags based on the specific installer requirements
+                $process = Start-Process -FilePath $File.FullName -ArgumentList "/SILENT", "/quiet", "/norestart" -Wait -PassThru
+            }
+            ".msix" {
+                try {
+                    Add-AppxPackage -Path $File.FullName
+                    $process = @{ ExitCode = 0 }
+                } catch {
+                    $process = @{ ExitCode = 1 }
                 }
             }
+        }
 
-            if ($installCommand) {
-                $scriptContent += "Write-Host 'Installing $($installFile.Name)...'"
-                $scriptContent += "Log-Message 'Installing $($installFile.Name)...' 'output'"
-                $scriptContent += "& $installCommand"
-                $scriptContent += "if (`$LASTEXITCODE -eq 0) {"
-                $scriptContent += "    Write-Host 'Successfully installed $($installFile.Name).' -ForegroundColor Green"
-                $scriptContent += "    Log-Message 'Successfully installed $($installFile.Name).' 'success'"
-                $scriptContent += "} else {"
-                $scriptContent += "    Write-Host 'Failed to install $($installFile.Name). Exit code: `$LASTEXITCODE' -ForegroundColor Red"
-                $scriptContent += "    Log-Message 'Failed to install $($installFile.Name). Exit code: `$LASTEXITCODE' 'error'"
-                $scriptContent += "}"
+        if ($process) {
+            Write-Host "Installing $($File.Name)..."
+            Log-Message "Installing $($File.Name)..." "output"
+            if ($process.ExitCode -eq 0) {
+                Write-Host "Successfully installed $($File.Name)." -ForegroundColor Green
+                Log-Message "Successfully installed $($File.Name)." "success"
+            } else {
+                Write-Host "Failed to install $($File.Name). Exit code: $($process.ExitCode)" -ForegroundColor Red
+                Log-Message "Failed to install $($File.Name). Exit code: $($process.ExitCode)" "error"
             }
         }
     }
 
-    # Write the script content to the temporary script file
-    $scriptContent | Out-File -FilePath $tempScriptPath -Encoding UTF8
+    # Function to process files in a directory
+    function Process-Directory {
+        param (
+            [string]$Directory
+        )
 
-    # Execute the script using gsudo
-    Start-Process "gsudo" -ArgumentList "powershell", "-ExecutionPolicy", "Bypass", "-File", "`"$tempScriptPath`"" -Wait -NoNewWindow
+        $files = Get-ChildItem -Path $Directory -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
+        foreach ($file in $files) {
+            if ($file.Extension -eq ".zip") {
+                # Extract ZIP file
+                $extractPath = Join-Path -Path $file.DirectoryName -ChildPath "Extracted_$($file.BaseName)"
+                Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
+                Process-Directory -Directory $extractPath
+            } else {
+                Install-File -File $file
+            }
+        }
+    }
 
-    # Clean up the temporary script file
-    Remove-Item -Path $tempScriptPath -Force
+    # Start processing the base directory
+    Process-Directory -Directory $BaseDirectory
 }
 
 # Function to export updates to a text file
