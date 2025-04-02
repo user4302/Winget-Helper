@@ -47,6 +47,29 @@ function List-WingetUpdates {
     return $filteredOutput
 }
 
+# Function to update and install all updates
+function Install-AllUpdates {
+    param (
+        [array]$UpgradesList
+    )
+    Write-Host "Upgrading all packages from the provided list..."
+    Log-Message "Upgrading all packages from the provided list..." "output"
+    foreach ($update in $UpgradesList) {
+        Write-Host "Installing $($update.Name) version $($update.Available)..."
+        Log-Message "Installing $($update.Name) version $($update.Available)..." "output"
+        $wingetCommand = "winget install --id `"$($update.Id)`" --version `"$($update.Available)`" --accept-package-agreements --accept-source-agreements"
+        Log-Message $wingetCommand "winget input"
+        Invoke-Expression $wingetCommand
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Successfully installed $($update.Name) version $($update.Available)." -ForegroundColor Green
+            Log-Message "Successfully installed $($update.Name) version $($update.Available)." "success"
+        } else {
+            Write-Host "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" -ForegroundColor Red
+            Log-Message "Failed to install $($update.Name) version $($update.Available). Exit code: $LASTEXITCODE" "error"
+        }
+    }
+}
+
 # Function to get the actual Downloads folder path
 function Get-DownloadsFolderPath {
     $shell = New-Object -ComObject Shell.Application
@@ -536,7 +559,7 @@ while ($true) {
     Write-Host "=============================="
     Write-Host " Update Options"
     Write-Host "=============================="
-    Write-Host "1. Download and install updates"
+    Write-Host "1. Install updates"
     Write-Host "2. Download offline updates"
     Write-Host "3. Export updates to file"
     Write-Host "0. Return to main menu"
@@ -546,9 +569,7 @@ while ($true) {
     Log-Message "User choice: $choice" "input"
     $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
     if ($choice -eq '1') {
-        $baseDirectory = Read-Host "Enter the base directory path for updates and dependencies"
-        Log-Message "User entered base directory path: $baseDirectory" "input"
-        Install-UpdatesAndDependencies -UpgradesList $updates -BaseDirectory $baseDirectory
+        Install-AllUpdates -UpgradesList $updates
     } elseif ($choice -eq '2') {
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
         Log-Message "User entered download directory: $downloadDir" "input"
