@@ -15,7 +15,7 @@ function Log-Message {
 }
 
 # Function to list available updates
-function List-WingetUpdates {
+function Run-WingetUpgrade {
     Write-Host "Checking for available updates..."
     Log-Message "Checking for available updates..." "output"
     $wingetOutput = winget upgrade
@@ -48,7 +48,7 @@ function List-WingetUpdates {
 }
 
 # Function to update and install all updates
-function Install-AllUpdates {
+function Run-WingetUpgradeAll {
     param (
         [array]$UpgradesList
     )
@@ -79,7 +79,7 @@ function Get-DownloadsFolderPath {
 }
 
 # Function to download updates offline (Note: winget does not support this directly)
-function Download-OfflineInstallers {
+function Run-WingetDownload {
     param (
         [string]$BaseDownloadDirectory,
         [array]$UpgradesList
@@ -493,8 +493,8 @@ function Import-UpdateList {
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
-        # Use the existing Download-OfflineInstallers function
-        Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $packages
+        # Use the existing Run-WingetDownload function
+        Run-WingetDownload -BaseDownloadDirectory $downloadDir -UpgradesList $packages
     } elseif ($choice -eq 'i') {
         $baseDirectory = Read-Host "Enter the base directory path for updates"
         Log-Message "User entered base directory path: $baseDirectory" "input"
@@ -544,7 +544,7 @@ while ($true) {
         continue
     }
 
-    $updates = List-WingetUpdates
+    $updates = Run-WingetUpgrade
     if ($updates.Count -eq 0) {
         Write-Host "No updates available." -ForegroundColor Green
         Log-Message "No updates available." "output"
@@ -569,14 +569,14 @@ while ($true) {
     Log-Message "User choice: $choice" "input"
     $defaultDownloadDir = Join-Path -Path (Get-DownloadsFolderPath) -ChildPath "Winget"
     if ($choice -eq '1') {
-        Install-AllUpdates -UpgradesList $updates
+        Run-WingetUpgradeAll -UpgradesList $updates
     } elseif ($choice -eq '2') {
         $downloadDir = Read-Host "Enter base download directory (default: $defaultDownloadDir)"
         Log-Message "User entered download directory: $downloadDir" "input"
         if ([string]::IsNullOrWhiteSpace($downloadDir)) {
             $downloadDir = $defaultDownloadDir
         }
-        Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -UpgradesList $updates
+        Run-WingetDownload -BaseDownloadDirectory $downloadDir -UpgradesList $updates
     } elseif ($choice -eq '3') {
         $exportDir = Read-Host "Enter the directory path to export updates (default: $defaultDownloadDir)"
         Log-Message "User entered export directory: $exportDir" "input"
