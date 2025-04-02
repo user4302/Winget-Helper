@@ -108,58 +108,162 @@ function Download-OfflineInstallers {
     }
 }
 
-# Function to install dependencies from the Dependencies folder
+# Function to close and restart applications
+function Manage-Applications {
+    param (
+        [string[]]$ApplicationsToClose
+    )
+
+    foreach ($app in $ApplicationsToClose) {
+        try {
+            # Attempt to close the application by process name or window title
+            $process = Get-Process | Where-Object { $_.Name -eq $app -or $_.MainWindowTitle -like "*$app*" }
+            if ($process) {
+                Write-Host "Attempting to close $app..."
+                Stop-Process -Id $process.Id -Force -ErrorAction Stop
+                Write-Host "Successfully closed $app." -ForegroundColor Green
+                Log-Message "Successfully closed $app." "system"
+            } else {
+                Write-Host "No running process found for $app." -ForegroundColor Yellow
+                Log-Message "No running process found for $app." "info"
+            }
+        } catch {
+            Write-Host "Failed to close $app. Error: $_" -ForegroundColor Red
+            Log-Message "Failed to close $app. Error: $_" "error"
+        }
+    }
+
+    # Prompt user to restart applications
+    $restartChoice = Read-Host "Do you want to restart the closed applications? (y/n)"
+    if ($restartChoice -eq 'y') {
+        foreach ($app in $ApplicationsToClose) {
+            try {
+                # Attempt to restart the application
+                Write-Host "Attempting to restart $app..."
+                Start-Process -FilePath "$app.exe" -ErrorAction Stop
+                Write-Host "Successfully restarted $app." -ForegroundColor Green
+                Log-Message "Successfully restarted $app." "system"
+            } catch {
+                Write-Host "Failed to restart $app. Error: $_" -ForegroundColor Red
+                Log-Message "Failed to restart $app. Error: $_" "error"
+            }
+        }
+    }
+}
+
+# Example usage within the Install-Dependencies function
 function Install-Dependencies {
     param (
         [string]$BaseDirectory
     )
-    $dependenciesDir = Join-Path -Path $BaseDirectory -ChildPath "Dependencies"
-    if (-Not (Test-Path -Path $dependenciesDir)) {
-        Write-Host "No dependencies directory found at $dependenciesDir." -ForegroundColor Yellow
-        Log-Message "No dependencies directory found at $dependenciesDir." "output"
-        return
+
+    # Determine the current system architecture
+    $architecture = if ([System.Environment]::Is64BitOperatingSystem) {
+        if ([System.Environment]::Is64BitProcess) { "x64" } else { "x86" }
+    } else {
+        "x86"
     }
 
-    $dependencyFiles = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
-    if ($dependencyFiles.Count -eq 0) {
-        Write-Host "No dependency files found in $dependenciesDir." -ForegroundColor Yellow
-        Log-Message "No dependency files found in $dependenciesDir." "output"
-        return
-    }
+    Write-Host "Detected system architecture: $architecture"
+    Log-Message "Detected system architecture: $architecture" "system"
 
-    foreach ($file in $dependencyFiles) {
-        if ($file.Extension -eq ".zip") {
-            # Extract ZIP file
-            $extractPath = Join-Path -Path $dependenciesDir -ChildPath "Extracted"
-            Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
-            $filesToInstall = Get-ChildItem -Path $extractPath -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi" }
-        } else {
-            $filesToInstall = @($file)
+    # Iterate through each subdirectory in the base directory
+    $subdirectories = Get-ChildItem -Path $BaseDirectory -Directory
+    foreach ($subdir in $subdirectories) {
+        $dependenciesDir = Join-Path -Path $subdir.FullName -ChildPath "Dependencies"
+        if (-Not (Test-Path -Path $dependenciesDir)) {
+            Write-Host "No dependencies directory found in $($subdir.FullName)." -ForegroundColor Yellow
+            Log-Message "No dependencies directory found in $($subdir.FullName)." "output"
+            continue
         }
 
-        foreach ($installFile in $filesToInstall) {
-            Write-Host "Installing dependency: $($installFile.Name)..."
-            Log-Message "Installing dependency: $($installFile.Name)..." "output"
-            $installCommand = ""
-            switch ($installFile.Extension) {
-                ".msi" { $installCommand = "msiexec /i `"$($installFile.FullName)`" /quiet /norestart" }
-                ".exe" { $installCommand = "`"$($installFile.FullName)`" /S /quiet /norestart" }
-                ".msix" { $installCommand = "Add-AppxPackage -Path `"$($installFile.FullName)`"" }
+        $dependencyFiles = Get-ChildItem -Path $dependenciesDir -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip", ".appx" }
+        if ($dependencyFiles.Count -eq 0) {
+            Write-Host "No dependency files found in $dependenciesDir." -ForegroundColor Yellow
+            Log-Message "No dependency files found in $dependenciesDir." "output"
+            continue
+        }
+
+        foreach ($file in $dependencyFiles) {
+            if ($file.Extension -eq ".zip") {
+                # Extract ZIP file
+                $extractPath = Join-Path -Path $dependenciesDir -ChildPath "Extracted_$($file.BaseName)"
+                Expand-Archive -Path $file.FullName -DestinationPath $extractPath -Force
+
+                # Recursively search for the architecture-specific folder
+                $archSpecificPath = Get-ChildItem -Path $extractPath -Recurse -Directory | Where-Object { $_.Name -eq $architecture } | Select-Object -First 1
+                if (-Not $archSpecificPath) {
+                    Write-Host "No architecture-specific folder found for $architecture in $extractPath." -ForegroundColor Yellow
+                    Log-Message "No architecture-specific folder found for $architecture in $extractPath." "output"
+                    continue
+                }
+
+                Write-Host "Found architecture-specific folder: $($archSpecificPath.FullName)"
+                Log-Message "Found architecture-specific folder: $($archSpecificPath.FullName)" "debug"
+
+                $filesToInstall = Get-ChildItem -Path $archSpecificPath.FullName -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".appx" }
+            } else {
+                $filesToInstall = @($file)
             }
 
-            if ($installCommand -ne "") {
-                try {
-                    Invoke-Expression $installCommand
-                    if ($LASTEXITCODE -eq 0) {
-                        Write-Host "Successfully installed dependency: $($installFile.Name)." -ForegroundColor Green
-                        Log-Message "Successfully installed dependency: $($installFile.Name)." "success"
-                    } else {
-                        Write-Host "Failed to install dependency: $($installFile.Name). Exit code: $LASTEXITCODE" -ForegroundColor Red
-                        Log-Message "Failed to install dependency: $($installFile.Name). Exit code: $LASTEXITCODE" "error"
+            foreach ($installFile in $filesToInstall) {
+                Write-Host "Preparing to install dependency: $($installFile.FullName)"
+                Log-Message "Preparing to install dependency: $($installFile.FullName)" "debug"
+                $installCommand = ""
+                $process = $null
+                switch ($installFile.Extension) {
+                    ".msi" { $process = Start-Process -FilePath "msiexec" -ArgumentList "/i `"$($installFile.FullName)`" /quiet /norestart" -Wait -PassThru }
+                    ".exe" { $process = Start-Process -FilePath $installFile.FullName -ArgumentList "/VERYSILENT", "/SILENT", "/quiet", "/norestart" -Wait -PassThru }
+                    ".msix" {
+                        try {
+                            Add-AppxPackage -Path $installFile.FullName -ErrorAction Stop
+                            $process = @{ ExitCode = 0 }
+                        } catch {
+                            Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
+                            Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
+                            $process = @{ ExitCode = 1 }
+                        }
                     }
-                } catch {
-                    Write-Host "Error during installation of dependency: $($installFile.Name). Error: $_" -ForegroundColor Red
-                    Log-Message "Error during installation of dependency: $($installFile.Name). Error: $_" "error"
+                    ".appx" {
+                        try {
+                            Add-AppxPackage -Path $installFile.FullName -ErrorAction Stop
+                            $process = @{ ExitCode = 0 }
+                        } catch {
+                            $errorMessage = $_.Exception.Message
+                            if ($errorMessage -match "A higher version of this package is already installed") {
+                                Write-Host "Skipping installation of $($installFile.Name) as a higher version is already installed." -ForegroundColor Yellow
+                                Log-Message "Skipping installation of $($installFile.Name) as a higher version is already installed." "info"
+                                continue
+                            } elseif ($errorMessage -match "resources it modifies are currently in use") {
+                                Write-Host "Cannot install $($installFile.Name) because resources are in use. Please close the relevant applications." -ForegroundColor Yellow
+                                Log-Message "Cannot install $($installFile.Name) because resources are in use." "warning"
+                                # Example list of applications to close
+                                $appsToClose = @("YourPhone", "WidgetsPlatformRuntime")
+                                Manage-Applications -ApplicationsToClose $appsToClose
+                                continue
+                            } elseif ($errorMessage -match "package targets the wrong processor architecture") {
+                                Write-Host "Skipping installation of $($installFile.Name) due to architecture mismatch." -ForegroundColor Yellow
+                                Log-Message "Skipping installation of $($installFile.Name) due to architecture mismatch." "info"
+                                continue
+                            } else {
+                                Write-Host "Error during installation of $($installFile.Name). Error: $_" -ForegroundColor Red
+                                Log-Message "Error during installation of $($installFile.Name). Error: $_" "error"
+                                $process = @{ ExitCode = 1 }
+                            }
+                        }
+                    }
+                }
+
+                if ($process) {
+                    Write-Host "Installing dependency $($installFile.Name)..."
+                    Log-Message "Installing dependency $($installFile.Name)..." "output"
+                    if ($process.ExitCode -eq 0) {
+                        Write-Host "Successfully installed dependency $($installFile.Name)." -ForegroundColor Green
+                        Log-Message "Successfully installed dependency $($installFile.Name)." "success"
+                    } else {
+                        Write-Host "Failed to install dependency $($installFile.Name). Exit code: $($process.ExitCode)" -ForegroundColor Red
+                        Log-Message "Failed to install dependency $($installFile.Name). Exit code: $($process.ExitCode)" "error"
+                    }
                 }
             }
         }
@@ -185,6 +289,9 @@ function Install-OfflineInstallers {
         Log-Message "Failed to import Appx module. Add-AppxPackage may not be supported." "error"
     }
 
+    # Install dependencies first
+    Install-Dependencies -BaseDirectory $BaseDirectory
+
     # Function to install a single file
     function Install-File {
         param (
@@ -198,9 +305,7 @@ function Install-OfflineInstallers {
                 $process = Start-Process -FilePath "msiexec" -ArgumentList "/i `"$($File.FullName)`" /quiet /norestart" -Wait -PassThru
             }
             ".exe" {
-                # Check if the installer supports silent installation
-                # Adjust the flags based on the specific installer requirements
-                $process = Start-Process -FilePath $File.FullName -ArgumentList "/SILENT", "/quiet", "/norestart" -Wait -PassThru
+                $process = Start-Process -FilePath $File.FullName -ArgumentList "/VERYSILENT", "/SILENT", "/quiet", "/norestart" -Wait -PassThru
             }
             ".msix" {
                 try {
@@ -232,7 +337,13 @@ function Install-OfflineInstallers {
         )
 
         $files = Get-ChildItem -Path $Directory -Recurse | Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".zip" }
+        $processedFiles = @{}
         foreach ($file in $files) {
+            if ($processedFiles.ContainsKey($file.FullName)) {
+                continue
+            }
+            $processedFiles[$file.FullName] = $true
+
             if ($file.Extension -eq ".zip") {
                 # Extract ZIP file
                 $extractPath = Join-Path -Path $file.DirectoryName -ChildPath "Extracted_$($file.BaseName)"
