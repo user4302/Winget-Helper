@@ -1,5 +1,5 @@
 # Function to log messages to a file
-function Log-Message {
+function Write-Log {
     param (
         [string]$Message,
         [string]$Tag
@@ -14,4 +14,12 @@ function Log-Message {
     $logMessage | Out-File -FilePath $logFile -Append -Encoding UTF8
 }
 
-Export-ModuleMember -Function Log-Message
+# Function to get the actual Downloads folder path
+function Get-DownloadsFolderPath {
+    $shell = New-Object -ComObject Shell.Application
+    $downloadsFolder = $shell.Namespace('shell:Downloads').Self.Path
+    Write-Log "Downloads folder path: $downloadsFolder" "system"
+    return $downloadsFolder
+}
+
+Export-ModuleMember -Function Write-Log, Get-DownloadsFolderPath
