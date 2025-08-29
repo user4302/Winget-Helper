@@ -1,0 +1,499 @@
+[
+  {
+    "Name": "draw.io",
+    "Id": "JGraph.Draw",
+    "Version": "23.1.5",
+    "Available": "28.0.6",
+    "Source": "winget"
+  },
+  {
+    "Name": "Upscayl",
+    "Id": "Upscayl.Upscayl",
+    "Version": "2.9.1",
+    "Available": "2.15.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "NVM for Windows",
+    "Id": "CoreyButler.NVMforWindows",
+    "Version": "1.1.12",
+    "Available": "1.2.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "7-Zip 23.01",
+    "Id": "7zip.7zip",
+    "Version": "23.01",
+    "Available": "25.01",
+    "Source": "winget"
+  },
+  {
+    "Name": "Advanced Renamer",
+    "Id": "HulubuluSoftware.AdvancedR",
+    "Version": "3.88",
+    "Available": "4.15",
+    "Source": "winget"
+  },
+  {
+    "Name": "Android Studio",
+    "Id": "Google.AndroidStudio",
+    "Version": "2023.2",
+    "Available": "2025.1.",
+    "Source": "2.12    winget"
+  },
+  {
+    "Name": "Audacity",
+    "Id": "Audacity.Audacity",
+    "Version": "3.6.3",
+    "Available": "3.7.5",
+    "Source": "winget"
+  },
+  {
+    "Name": "BlueStacks",
+    "Id": "BlueStack.BlueStacks",
+    "Version": "5.21.580",
+    "Available": ".10195.22.91",
+    "Source": ".1029   winget"
+  },
+  {
+    "Name": "CPUID CPU-Z",
+    "Id": "CPUID.CPU-Z",
+    "Version": "2.09",
+    "Available": "2.16",
+    "Source": "winget"
+  },
+  {
+    "Name": "CPUID HWMonitor",
+    "Id": "CPUID.HWMonitor",
+    "Version": "1.52",
+    "Available": "1.59",
+    "Source": "winget"
+  },
+  {
+    "Name": "CrystalDiskMark 8.0.4c",
+    "Id": "CrystalDewWorld.CrystalDis",
+    "Version": "8.0.4",
+    "Available": "9.0.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "Git",
+    "Id": "Git.Git",
+    "Version": "2.43.0",
+    "Available": "2.51.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "Google Play Games beta",
+    "Id": "Google.PlayGames.Beta",
+    "Version": "24.9.887",
+    "Available": ".525.7.77",
+    "Source": "4.0     winget"
+  },
+  {
+    "Name": "HWiNFO",
+    "Id": "REALiX.HWiNFO",
+    "Version": "7.66",
+    "Available": "8.30",
+    "Source": "winget"
+  },
+  {
+    "Name": "MediaInfo",
+    "Id": "MediaArea.MediaInfo.GUI",
+    "Version": "24.01",
+    "Available": "25.07",
+    "Source": "winget"
+  },
+  {
+    "Name": "Proton VPN",
+    "Id": "Proton.ProtonVPN",
+    "Version": "3.2.9",
+    "Available": "4.2.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Recuva",
+    "Id": "Piriform.Recuva",
+    "Version": "1.53.209",
+    "Available": "61.54.12",
+    "Source": "0       winget"
+  },
+  {
+    "Name": "Free Download Manager",
+    "Id": "SoftDeluxe.FreeDownloadMan",
+    "Version": "6.19.1.5",
+    "Available": "2636.29.1.",
+    "Source": "6392    winget"
+  },
+  {
+    "Name": "Malwarebytes version",
+    "Id": "Malwarebytes.Malwarebytes",
+    "Version": "4.6.17.3",
+    "Available": "345.1.4.1",
+    "Source": "12      winget"
+  },
+  {
+    "Name": "Inkscape",
+    "Id": "Inkscape.Inkscape",
+    "Version": "1.3.1",
+    "Available": "1.4.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Cloudflare WARP",
+    "Id": "Cloudflare.Warp",
+    "Version": "24.2.187",
+    "Available": ".025.6.14",
+    "Source": "00.0    winget"
+  },
+  {
+    "Name": "Logitech G HUB",
+    "Id": "Logitech.GHUB",
+    "Version": "2024.8.6",
+    "Available": "418562025.6.",
+    "Source": "759533  winget"
+  },
+  {
+    "Name": "Apple Mobile Device Support",
+    "Id": "Apple.AppleMobileDeviceSup",
+    "Version": "15.0.0.1",
+    "Available": "618.5.0.",
+    "Source": "13      winget"
+  },
+  {
+    "Name": "Wireshark",
+    "Id": "WiresharkFoundation.Wiresh",
+    "Version": "4.4.0.0",
+    "Available": "4.4.9",
+    "Source": "winget"
+  },
+  {
+    "Name": "Java(TM) SE Development Kit 17.0.9 (64-b",
+    "Id": "it) Oracle.JDK.17",
+    "Version": "17.0.9.0",
+    "Available": "17.0.12",
+    "Source": ".0      winget"
+  },
+  {
+    "Name": "TeraCopy",
+    "Id": "CodeSector.TeraCopy",
+    "Version": "3.12",
+    "Available": "3.17",
+    "Source": "winget"
+  },
+  {
+    "Name": "blender",
+    "Id": "BlenderFoundation.Blender",
+    "Version": "4.0.2",
+    "Available": "4.5.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Nextcloud",
+    "Id": "Nextcloud.NextcloudDesktop",
+    "Version": "3.11.0",
+    "Available": "3.17.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "ManicTime",
+    "Id": "ManicTime.ManicTime",
+    "Version": "24.2.0.6",
+    "Available": "25.2.2.",
+    "Source": "0       winget"
+  },
+  {
+    "Name": "FxSound",
+    "Id": "FxSound.FxSound",
+    "Version": "1.1.27.0",
+    "Available": "1.1.34.",
+    "Source": "0       winget"
+  },
+  {
+    "Name": "Remote Desktop",
+    "Id": "Microsoft.RemoteDesktopCli",
+    "Version": "1.2.5405",
+    "Available": ".01.2.651",
+    "Source": "1.0     winget"
+  },
+  {
+    "Name": "Microsoft Visual Studio Code",
+    "Id": "Microsoft.VisualStudioCode",
+    "Version": "1.102.3",
+    "Available": "1.103.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "MPC-BE x64",
+    "Id": "MPC-BE.MPC-BE",
+    "Version": "1.7.2",
+    "Available": "1.8.6",
+    "Source": "winget"
+  },
+  {
+    "Name": "Windscribe",
+    "Id": "Windscribe.Windscribe",
+    "Version": "2.9.9",
+    "Available": "2.16.14",
+    "Source": "winget"
+  },
+  {
+    "Name": "AIDA64 Extreme v",
+    "Id": "FinalWire.AIDA64.Extreme",
+    "Version": "6.92",
+    "Available": "7.70",
+    "Source": "winget"
+  },
+  {
+    "Name": "AnyDesk",
+    "Id": "AnyDesk.AnyDesk",
+    "Version": "9.0.7",
+    "Available": "9.6.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "FastStone Image Viewer",
+    "Id": "FastStone.Viewer",
+    "Version": "7.8",
+    "Available": "8.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "GlassWire 2.3",
+    "Id": "GlassWire.GlassWire",
+    "Version": "2.3.449",
+    "Available": "3.7.880",
+    "Source": "winget"
+  },
+  {
+    "Name": "HandBrake",
+    "Id": "HandBrake.HandBrake",
+    "Version": "1.7.1",
+    "Available": "1.10.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "MEGAsync",
+    "Id": "Mega.MEGASync",
+    "Version": "",
+    "Available": "5.15.0.",
+    "Source": "1       winget"
+  },
+  {
+    "Name": "Microsoft Edge",
+    "Id": "Microsoft.Edge",
+    "Version": "139.0.34",
+    "Available": "05.119139.0.3",
+    "Source": "405.125 winget"
+  },
+  {
+    "Name": "OBS Studio",
+    "Id": "OBSProject.OBSStudio",
+    "Version": "30.0.0",
+    "Available": "31.1.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Plex",
+    "Id": "Plex.Plex",
+    "Version": "1.109.0.",
+    "Available": "3291.110.0",
+    "Source": ".351    winget"
+  },
+  {
+    "Name": "RivaTuner Statistics Server",
+    "Id": "Guru3D.RTSS",
+    "Version": "7.3.4",
+    "Available": "7.3.6",
+    "Source": "winget"
+  },
+  {
+    "Name": "Rainmeter",
+    "Id": "Rainmeter.Rainmeter",
+    "Version": "4.3.13",
+    "Available": "3214.5.23",
+    "Source": "winget"
+  },
+  {
+    "Name": "SpeedFan",
+    "Id": "Almico.SpeedFan",
+    "Version": "",
+    "Available": "4.52",
+    "Source": "winget"
+  },
+  {
+    "Name": "Ubisoft Connect",
+    "Id": "Ubisoft.Connect",
+    "Version": "167.0.",
+    "Available": "0.12910167.0.0",
+    "Source": ".12910  winget"
+  },
+  {
+    "Name": "VeraCrypt",
+    "Id": "IDRIX.VeraCrypt",
+    "Version": "1.26.20",
+    "Available": "1.26.24",
+    "Source": "winget"
+  },
+  {
+    "Name": "Epic Games Launcher",
+    "Id": "EpicGames.EpicGamesLaunche",
+    "Version": "1.3.51.0",
+    "Available": "1.3.151",
+    "Source": ".0      winget"
+  },
+  {
+    "Name": "GOG GALAXY",
+    "Id": "GOG.Galaxy",
+    "Version": "2.0.71.2",
+    "Available": "2.0.88.",
+    "Source": "15      winget"
+  },
+  {
+    "Name": "PowerShell 7.4.11.0-x",
+    "Id": "Microsoft.PowerShell",
+    "Version": "7.4.11.0",
+    "Available": "7.5.2.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "PowerToys (Preview) x",
+    "Id": "Microsoft.PowerToys",
+    "Version": "0.75.1",
+    "Available": "0.93.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "Yarn",
+    "Id": "Yarn.Yarn",
+    "Version": "1.22.19",
+    "Available": "1.22.22",
+    "Source": "winget"
+  },
+  {
+    "Name": "Power Automate for desktop",
+    "Id": "Microsoft.PowerAutomateDes",
+    "Version": "2.42.317",
+    "Available": ".240612.59.00",
+    "Source": "163.25… winget"
+  },
+  {
+    "Name": "EA app",
+    "Id": "ElectronicArts.EADesktop",
+    "Version": "13.423.0",
+    "Available": ".593613.539.",
+    "Source": "0.6052  winget"
+  },
+  {
+    "Name": "Termius",
+    "Id": "Termius.Termius",
+    "Version": "8.6.1",
+    "Available": "9.30.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "Discord",
+    "Id": "Discord.Discord",
+    "Version": "1.0.9005",
+    "Available": "1.0.920",
+    "Source": "5       winget"
+  },
+  {
+    "Name": "Android SDK Platform-Tools",
+    "Id": "Google.PlatformTools",
+    "Version": "35.0.2",
+    "Available": "36.0.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "FFmpeg",
+    "Id": "Gyan.FFmpeg",
+    "Version": "7.1.1",
+    "Available": "8.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "Playnite",
+    "Id": "Playnite.Playnite",
+    "Version": "10.34",
+    "Available": "10.37",
+    "Source": "winget"
+  },
+  {
+    "Name": "Universal Android Debloater Next Generat",
+    "Id": "ion Universal-Debloater-Allian",
+    "Version": ".1.1.0",
+    "Available": "1.1.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Obsidian",
+    "Id": "Obsidian.Obsidian",
+    "Version": "1.4.16",
+    "Available": "1.9.12",
+    "Source": "winget"
+  },
+  {
+    "Name": "ludusavi",
+    "Id": "mtkennerly.ludusavi",
+    "Version": "0.25.0",
+    "Available": "0.29.1",
+    "Source": "winget"
+  },
+  {
+    "Name": "osu!",
+    "Id": "ppy.osu",
+    "Version": "2023.113",
+    "Available": "0.02025.71",
+    "Source": "0.0     winget"
+  },
+  {
+    "Name": "Warp",
+    "Id": "Warp.Warp",
+    "Version": "0.2025.",
+    "Available": "06.20.0.2025",
+    "Source": ".08.20… winget"
+  },
+  {
+    "Name": "Telegram Desktop",
+    "Id": "Telegram.TelegramDesktop",
+    "Version": "4.15.2",
+    "Available": "6.0.2",
+    "Source": "winget"
+  },
+  {
+    "Name": "Nyrna version",
+    "Id": "KristenMcWilliam.Nyrna",
+    "Version": "2.17.2",
+    "Available": "2.24.0",
+    "Source": "winget"
+  },
+  {
+    "Name": "Windows Terminal",
+    "Id": "Microsoft.WindowsTerminal",
+    "Version": "1.22.121",
+    "Available": "11.01.23.12",
+    "Source": "371.0   winget"
+  },
+  {
+    "Name": "69 upgrades available.",
+    "Id": "",
+    "Version": "",
+    "Available": "",
+    "Source": "winget"
+  },
+  {
+    "Name": "The following packages have an upgrade a",
+    "Id": "vailable, but require explicit",
+    "Version": "",
+    "Available": "",
+    "Source": "winget"
+  },
+  {
+    "Name": "Parsec Parsec.Parsec < 150.99.0.0",
+    "Id": ".0.0 winget",
+    "Version": "",
+    "Available": "",
+    "Source": "winget"
+  }
+]
