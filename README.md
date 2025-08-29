@@ -38,9 +38,18 @@ Run the script with:
 ### Menu Options
 
 1. **List available updates**: Shows all available updates
-2. **Install all updates**: Installs all available updates (requires admin)
-3. **Check winget version**: Displays the installed winget version
-4. **Quit**: Exits the program
+2. **Install specific updates**: Select which updates to install from a list
+3. **Install all updates**: Installs all available updates (requires admin)
+4. **Check winget version**: Displays the installed winget version
+5. **Quit**: Exits the program
+
+### Selecting Specific Updates
+
+When you choose option 2 (Install specific updates), you'll see a numbered list of available updates. You can:
+
+- Enter single numbers (e.g., `1`)
+- Enter multiple numbers separated by commas (e.g., `1,3,5`)
+- Enter `A` to select all updates
 
 ## Requirements
 

@@ -7,6 +7,40 @@ $ErrorActionPreference = 'Stop'
 # Winget path
 $wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
 
+# Function to get available updates as objects
+function Get-AvailableUpdates {
+    $output = & $wingetPath upgrade --disable-interactivity --accept-source-agreements
+    $updates = @()
+    
+    # Skip the header lines (first 2 lines)
+    for ($i = 2; $i -lt $output.Count; $i++) {
+        $line = $output[$i].Trim()
+        if ($line -match '^(.+?)\s{2,}(.+?)\s{2,}(\S+)\s+(\S+)\s*$') {
+            $updates += [PSCustomObject]@{
+                Name    = $matches[1].Trim()
+                Id      = $matches[2].Trim()
+                Version = $matches[3].Trim()
+                Available = $matches[4].Trim()
+            }
+        }
+    }
+    
+    return $updates
+}
+
+# Function to install specific packages
+function Install-SelectedPackages {
+    param(
+        [Parameter(Mandatory=$true)]
+        [array]$Packages
+    )
+    
+    foreach ($pkg in $Packages) {
+        Write-Host "`n=== Installing $($pkg.Name) ($($pkg.Id))... ===" -ForegroundColor Yellow
+        & $wingetPath upgrade --id $pkg.Id --disable-interactivity --accept-source-agreements
+    }
+}
+
 # Check if winget is available
 if (-not (Test-Path $wingetPath)) {
     Write-Host "Error: Winget not found at $wingetPath" -ForegroundColor Red
@@ -25,8 +59,9 @@ function Show-Menu {
     
     Write-Host "`n===== $Title =====" -ForegroundColor Cyan
     Write-Host "1. List available updates"
-    Write-Host "2. Install all updates"
-    Write-Host "3. Check winget version"
+    Write-Host "2. Install specific updates"
+    Write-Host "3. Install all updates"
+    Write-Host "4. Check winget version"
     Write-Host "Q. Quit"
 }
 
@@ -42,10 +77,46 @@ try {
                 & $wingetPath upgrade --disable-interactivity --accept-source-agreements
             }
             '2' {
+                Write-Host "`n=== Select packages to install ===" -ForegroundColor Yellow
+                $updates = Get-AvailableUpdates
+                
+                if ($updates.Count -eq 0) {
+                    Write-Host "No updates available." -ForegroundColor Yellow
+                    continue
+                }
+                
+                # Display available updates with numbers
+                for ($i = 0; $i -lt $updates.Count; $i++) {
+                    Write-Host "$($i + 1). $($updates[$i].Name) ($($updates[$i].Id)) - $($updates[$i].Version) -> $($updates[$i].Available)"
+                }
+                
+                # Get user selection
+                $choices = Read-Host "`nEnter package numbers to install (comma-separated, e.g., 1,3,5) or 'A' for all"
+                
+                $selectedPackages = @()
+                
+                if ($choices -eq 'A' -or $choices -eq 'a') {
+                    $selectedPackages = $updates
+                } else {
+                    $indices = $choices -split ',' | ForEach-Object { [int]$_.Trim() - 1 }
+                    foreach ($index in $indices) {
+                        if ($index -ge 0 -and $index -lt $updates.Count) {
+                            $selectedPackages += $updates[$index]
+                        }
+                    }
+                }
+                
+                if ($selectedPackages.Count -gt 0) {
+                    Install-SelectedPackages -Packages $selectedPackages
+                } else {
+                    Write-Host "No valid packages selected." -ForegroundColor Yellow
+                }
+            }
+            '3' {
                 Write-Host "`n=== Installing all updates... ===" -ForegroundColor Yellow
                 & $wingetPath upgrade --all --disable-interactivity --accept-source-agreements
             }
-            '3' {
+            '4' {
                 Write-Host "`n=== Winget Version ===" -ForegroundColor Yellow
                 & $wingetPath --version
             }
