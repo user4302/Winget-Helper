@@ -24,71 +24,53 @@ A powerful PowerShell script to help manage Windows package updates using winget
 
 ## Installation
 
-### Option 1: Clone the repository
-
-```powershell
-# Clone the repository
-git clone https://github.com/yourusername/winget-upgrade-helper.git
-cd winget-upgrade-helper
-```
-
-### Option 2: Direct download
-
-1. Download the latest release from the [releases page](https://github.com/yourusername/winget-upgrade-helper/releases)
-2. Extract the ZIP file
-3. Open a PowerShell terminal as Administrator
-4. Navigate to the extracted directory
+1. Download the `winget-upgrade-helper.ps1` script
+2. (Optional) Place it in a directory in your system PATH
 
 ## Usage
 
-### Basic usage
+Run the script with:
 
 ```powershell
-# List all available updates
-.\winget-upgrade-helper.ps1
-
-# List updates from winget source only
-.\winget-upgrade-helper.ps1 -Source Winget
-
-# Install all available updates (with confirmation)
-.\winget-upgrade-helper.ps1 -InstallAll
-
-# Install specific updates by ID or name (supports wildcards)
-.\winget-upgrade-helper.ps1 -Install "*Visual Studio*", "*Git*"
-
-# Skip confirmation prompts
-.\winget-upgrade-helper.ps1 -InstallAll -Force
-
-# Preview what would be installed
-.\winget-upgrade-helper.ps1 -InstallAll -WhatIf
+.\winget-upgrade-helper.ps1 OR double click the PS1 file to run it
 ```
 
-### Command-line parameters
+### Menu Options
 
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| `-List` | List available updates (default) | `-List` |
-| `-InstallAll` | Install all available updates | `-InstallAll` |
-| `-Install` | Install specific updates by ID/name | `-Install "*Visual Studio*", "Git"` |
-| `-Source` | Filter updates by source | `-Source Winget` |
-| `-Force` | Skip confirmation prompts | `-Force` |
-| `-WhatIf` | Show what would happen | `-WhatIf` |
-| `-LogFile` | Specify custom log file | `-LogFile "C:\logs\updates.log"` |
+1. **List available updates**: Shows all available updates
+2. **Install all updates**: Installs all available updates (requires admin)
+3. **Check winget version**: Displays the installed winget version
+4. **Quit**: Exits the program
 
-### Examples
+## Command Line Usage
+
+You can also use command-line parameters for non-interactive use:
 
 ```powershell
-# List updates from Microsoft Store only
-.\winget-upgrade-helper.ps1 -Source MSStore
+# List updates
+.\winget-upgrade-helper.ps1 -List
 
-# Install all updates without confirmation
-.\winget-upgrade-helper.ps1 -InstallAll -Force
+# Install all updates (admin required)
+.\winget-upgrade-helper.ps1 -InstallAll
 
-# Install specific updates with wildcards
-.\winget-upgrade-helper.ps1 -Install "*Python*", "*Node*"
+# Check winget version
+.\winget-upgrade-helper.ps1 -Version
 
-# Preview what would be installed from winget
-.\winget-upgrade-helper.ps1 -Source Winget -WhatIf
+# Show help
+.\winget-upgrade-helper.ps1 -Help
+```
+
+## Requirements
+
+- Windows 10/11 with winget installed
+- PowerShell 5.1 or later
+- Administrator rights (only for installing updates)
+
+## Troubleshooting
+
+If you get an error about execution policy, run:
+```powershell
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
 
 ## Contributing
