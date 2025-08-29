@@ -13,3 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Basic version control structure
 - CHANGELOG.md for tracking changes
 - Updated README.md with project information
+- Created main script with basic structure
+- Implemented winget availability check
+- Added function to list available updates
