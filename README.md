@@ -42,24 +42,6 @@ Run the script with:
 3. **Check winget version**: Displays the installed winget version
 4. **Quit**: Exits the program
 
-## Command Line Usage
-
-You can also use command-line parameters for non-interactive use:
-
-```powershell
-# List updates
-.\winget-upgrade-helper.ps1 -List
-
-# Install all updates (admin required)
-.\winget-upgrade-helper.ps1 -InstallAll
-
-# Check winget version
-.\winget-upgrade-helper.ps1 -Version
-
-# Show help
-.\winget-upgrade-helper.ps1 -Help
-```
-
 ## Requirements
 
 - Windows 10/11 with winget installed
@@ -69,6 +51,7 @@ You can also use command-line parameters for non-interactive use:
 ## Troubleshooting
 
 If you get an error about execution policy, run:
+
 ```powershell
 Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
