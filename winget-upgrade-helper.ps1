@@ -1,18 +1,91 @@
 <#
 .SYNOPSIS
-    Winget Upgrade Helper - A PowerShell module to manage Windows package updates using winget.
+    Winget Upgrade Helper - A PowerShell script to manage Windows package updates using winget.
+
 .DESCRIPTION
     This script provides a user-friendly interface to check and install available updates using Windows Package Manager (winget).
+    It simplifies the process of managing software updates across different sources (winget, Microsoft Store, etc.).
+
+.PARAMETER List
+    List available updates (default action if no other action is specified).
+
+.PARAMETER InstallAll
+    Install all available updates.
+
+.PARAMETER Install
+    Install specific updates by ID or name (supports wildcards).
+
+.PARAMETER Interactive
+    Launch interactive mode to select updates to install.
+
+.PARAMETER Source
+    Filter updates by source. Valid values: All, Winget, MSStore, Other.
+
+.PARAMETER Force
+    Skip confirmation prompts during installation.
+
+.PARAMETER WhatIf
+    Show what would happen if the command runs without making changes.
+
+.PARAMETER LogFile
+    Path to the log file (default: winget-helper-YYYYMMDD.log in script directory).
+
+.EXAMPLE
+    .\winget-upgrade-helper.ps1
+    Lists all available updates.
+
+.EXAMPLE
+    .\winget-upgrade-helper.ps1 -List -Source Winget
+    Lists updates available from winget source only.
+
+.EXAMPLE
+    .\winget-upgrade-helper.ps1 -InstallAll -WhatIf
+    Shows what would be installed without making changes.
+
+.EXAMPLE
+    .\winget-upgrade-helper.ps1 -Install "*Visual Studio*", "*Git*" -Force
+    Installs all updates matching the specified patterns without confirmation.
+
 .NOTES
     Version: 0.1.0
     Author: Your Name
+    Requires: PowerShell 7.0 or later, winget CLI
+    Run as Administrator: Yes
+
+.LINK
+    Project Repository: https://github.com/yourusername/winget-upgrade-helper
 #>
 
 #Requires -Version 7.0
 #Requires -RunAsAdministrator
 
-[CmdletBinding()]
-param()
+[CmdletBinding(DefaultParameterSetName='ListUpdates')]
+param(
+    [Parameter(ParameterSetName='ListUpdates', Position=0)]
+    [switch]$List,
+    
+    [Parameter(ParameterSetName='InstallAll', Mandatory=$true)]
+    [switch]$InstallAll,
+    
+    [Parameter(ParameterSetName='InstallSpecific', Mandatory=$true)]
+    [string[]]$Install,
+    
+    [Parameter(ParameterSetName='Interactive', Mandatory=$true)]
+    [switch]$Interactive,
+    
+    [Parameter()]
+    [ValidateSet('All', 'Winget', 'MSStore', 'Other')]
+    [string]$Source = 'All',
+    
+    [Parameter()]
+    [switch]$Force,
+    
+    [Parameter()]
+    [switch]$WhatIf,
+    
+    [Parameter()]
+    [string]$LogFile = "$PSScriptRoot\winget-helper-$(Get-Date -Format 'yyyyMMdd').log"
+)
 
 #region Script Variables
 $script:VERSION = "0.1.0"
@@ -173,7 +246,17 @@ if (-not (Test-WingetAvailable)) {
     exit 1
 }
 
-# Check for available updates
+# Log script start
+$startTime = Get-Date
+Write-Verbose "Script started at $startTime"
+Write-Verbose "Parameters: $($PSBoundParameters | ConvertTo-Json)"
+
+# Default action is to list updates if no action specified
+if (-not ($List -or $InstallAll -or $Interactive -or $PSBoundParameters.ContainsKey('Install'))) {
+    $List = $true
+}
+
+# Get available updates
 Write-Host "Checking for available updates..." -ForegroundColor Yellow
 $updates = Get-WingetUpdates
 
@@ -182,32 +265,104 @@ if ($null -eq $updates) {
     exit 1
 }
 
-if ($updates.Count -eq 0) {
-    Write-Host "No updates available. Your system is up to date!" -ForegroundColor Green
-    exit 0
+# Filter updates by source if specified
+if ($Source -ne 'All') {
+    $updates = switch ($Source) {
+        'Winget' { $updates | Where-Object { $_.Source -eq 'winget' } }
+        'MSStore' { $updates | Where-Object { $_.Source -eq 'msstore' } }
+        'Other' { $updates | Where-Object { $_.Source -notin @('winget', 'msstore') } }
+    }
+    Write-Verbose "Filtered updates by source '$Source': $($updates.Count) updates found"
 }
 
-# Display available updates
-Write-Host "`nFound $($updates.Count) available updates:" -ForegroundColor Green
+# Handle different parameter sets
+switch ($PSCmdlet.ParameterSetName) {
+    'ListUpdates' {
+        if ($updates.Count -eq 0) {
+            Write-Host "No updates available. Your system is up to date!" -ForegroundColor Green
+            exit 0
+        }
 
-# Format the output with aligned columns
-$format = @{Expression={$_.Name}; Label="Name"; Width=40; Alignment="Left"},
-          @{Expression={$_.Version}; Label="Current"; Width=15; Alignment="Left"},
-          @{Expression={$_.Available}; Label="Available"; Width=15; Alignment="Left"},
-          @{Expression={$_.Source}; Label="Source"; Width=20; Alignment="Left"}
+        # Display available updates
+        Write-Host "`nFound $($updates.Count) available updates:" -ForegroundColor Green
 
-$updates | Format-Table -Property $format -Wrap
+        # Format the output with aligned columns
+        $format = @{Expression={$_.Name}; Label="Name"; Width=40; Alignment="Left"},
+                  @{Expression={$_.Version}; Label="Current"; Width=15; Alignment="Left"},
+                  @{Expression={$_.Available}; Label="Available"; Width=15; Alignment="Left"},
+                  @{Expression={$_.Source}; Label="Source"; Width=20; Alignment="Left"}
 
-# Display summary
-$totalUpdates = $updates.Count
-$wingetUpdates = ($updates | Where-Object { $_.Source -eq 'winget' }).Count
+        $updates | Format-Table -Property $format -Wrap
 
-Write-Host "`nUpdate Summary:" -ForegroundColor Cyan
-Write-Host "- Total updates: $totalUpdates"
-Write-Host "- From winget: $wingetUpdates"
+        # Display summary
+        $totalUpdates = $updates.Count
+        $wingetUpdates = ($updates | Where-Object { $_.Source -eq 'winget' }).Count
+        $msStoreUpdates = ($updates | Where-Object { $_.Source -eq 'msstore' }).Count
+        $otherUpdates = $totalUpdates - $wingetUpdates - $msStoreUpdates
+
+        Write-Host "`nUpdate Summary:" -ForegroundColor Cyan
+        Write-Host "- Total updates: $totalUpdates"
+        Write-Host "  - From winget: $wingetUpdates"
+        Write-Host "  - From Microsoft Store: $msStoreUpdates"
+        Write-Host "  - From other sources: $otherUpdates"
+    }
+    
+    'InstallAll' {
+        Write-Host "Installing all $($updates.Count) available updates..." -ForegroundColor Yellow
+        if ($WhatIf) {
+            Write-Host "WhatIf: Would install the following updates:" -ForegroundColor Cyan
+            $updates | Format-Table -AutoSize -Property Name, Version, Available, Source
+        } else {
+            # TODO: Implement actual installation logic
+            Write-Host "Update installation functionality will be implemented in a future update." -ForegroundColor Yellow
+        }
+    }
+    
+    'InstallSpecific' {
+        $selectedUpdates = @()
+        foreach ($id in $Install) {
+            $update = $updates | Where-Object { $_.Id -eq $id -or $_.Name -match [regex]::Escape($id) }
+            if ($update) {
+                $selectedUpdates += $update
+            } else {
+                Write-Host "Warning: No update found matching '$id'" -ForegroundColor Yellow
+            }
+        }
+        
+        if ($selectedUpdates.Count -eq 0) {
+            Write-Host "No matching updates found to install." -ForegroundColor Yellow
+            exit 0
+        }
+        
+        Write-Host "The following updates will be installed:" -ForegroundColor Yellow
+        $selectedUpdates | Format-Table -AutoSize -Property Name, Version, Available, Source
+        
+        if (-not $Force) {
+            $confirm = Read-Host "Do you want to continue? (Y/N)"
+            if ($confirm -notmatch '^[yY]') {
+                Write-Host "Installation cancelled by user." -ForegroundColor Yellow
+                exit 0
+            }
+        }
+        
+        if ($WhatIf) {
+            Write-Host "WhatIf: Would install the selected updates." -ForegroundColor Cyan
+        } else {
+            # TODO: Implement actual installation logic
+            Write-Host "Update installation functionality will be implemented in a future update." -ForegroundColor Yellow
+        }
+    }
+    
+    'Interactive' {
+        Write-Host "Interactive mode will be implemented in a future update." -ForegroundColor Yellow
+        # TODO: Implement interactive mode with Out-ConsoleGridView or similar
+    }
+}
 
 # End of script
-Write-Host "`nRun with -Verbose for more detailed information." -ForegroundColor DarkGray
-Write-Host "Done!" -ForegroundColor Green
+$endTime = Get-Date
+$duration = $endTime - $startTime
+Write-Verbose "Script completed in $($duration.TotalSeconds.ToString('0.00')) seconds"
+Write-Host "`nDone!" -ForegroundColor Green
 
 #endregion

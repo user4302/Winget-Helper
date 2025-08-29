@@ -20,16 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved error handling and logging
 - Enhanced output formatting with aligned columns
 - Added update summary information
+- Added comprehensive command-line parameters
+- Added support for filtering updates by source
+- Added -WhatIf support for dry runs
+- Added -Force parameter to skip confirmations
+- Added detailed help documentation
 
 ### Changed
 
 - Improved winget output parsing to handle fixed-width columns
 - Enhanced error messages and user feedback
 - Better handling of winget command output
+- Restructured script to support multiple parameter sets
+- Improved script documentation with examples
 
 ### Next Steps
 
-- [ ] Test the script with actual winget output
-- [ ] Add command-line parameters for better usability
 - [ ] Implement update installation functionality
-- [ ] Add ability to select and install specific updates
+- [ ] Add interactive mode for update selection
+- [ ] Add support for saving update lists to file
+- [ ] Add support for scheduling updates
