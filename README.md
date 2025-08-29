@@ -43,13 +43,18 @@ Run the script with:
 4. **Check winget version**: Displays the installed winget version
 5. **Quit**: Exits the program
 
-### Selecting Specific Updates
+### Interactive Package Selection
 
-When you choose option 2 (Install specific updates), you'll see a numbered list of available updates. You can:
+When you choose option 2 (Install specific updates), you'll see an interactive interface where you can:
 
-- Enter single numbers (e.g., `1`)
-- Enter multiple numbers separated by commas (e.g., `1,3,5`)
-- Enter `A` to select all updates
+- Use the **Up/Down arrow keys** to navigate the list
+- Press **Space** to select/deselect a package
+- Press **Enter** to confirm your selection and proceed with installation
+- Press **Q** to cancel and return to the main menu
+
+Selected packages will be marked with `[X]` and the current selection will be indicated with `->`.
+
+After confirming your selection, you'll see a summary of the packages to be installed and be asked to confirm before proceeding.
 
 ## Requirements
 
