@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added -WhatIf support for dry runs
 - Added -Force parameter to skip confirmations
 - Added detailed help documentation
+- Added CONTRIBUTING.md with contribution guidelines
+- Added CODE_OF_CONDUCT.md for community standards
+- Added test_parameters.ps1 for parameter testing
+- Enhanced README with comprehensive usage examples
 
 ### Changed
 
@@ -33,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Better handling of winget command output
 - Restructured script to support multiple parameter sets
 - Improved script documentation with examples
+- Updated project documentation for contributors
 
 ### Next Steps
 
@@ -40,3 +45,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [ ] Add interactive mode for update selection
 - [ ] Add support for saving update lists to file
 - [ ] Add support for scheduling updates
+- [ ] Add more comprehensive tests
