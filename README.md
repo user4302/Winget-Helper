@@ -1,6 +1,10 @@
 # Winget Upgrade Helper
 
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
+
 The Winget Upgrade Helper is a PowerShell script designed to simplify the process of managing software updates using the Windows Package Manager (winget). This script allows you to list available updates, download offline installers, install updates, and export or import update lists.
+
+> **Note**: This is a fresh start of the project. Development is in progress.
 
 ## Features
 
