@@ -4,8 +4,27 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
-# Winget path
+# Winget path and availability check
 $wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+
+# Check if winget is available
+if (-not (Test-Path $wingetPath)) {
+    Write-Host "Error: winget is not installed or not found at $wingetPath" -ForegroundColor Red
+    Write-Host "Please install the App Installer from the Microsoft Store: https://www.microsoft.com/store/productId/9NBLGGH4NNS1" -ForegroundColor Yellow
+    exit 1
+}
+
+# Check if winget is working
+try {
+    $wingetVersion = & $wingetPath --version 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Winget command failed"
+    }
+} catch {
+    Write-Host "Error: winget is not working properly. Please make sure it's correctly installed." -ForegroundColor Red
+    Write-Host "Try running 'winget --version' in a new PowerShell window to check for issues." -ForegroundColor Yellow
+    exit 1
+}
 
 # Function to get available updates as objects
 function Get-AvailableUpdates {
@@ -13,25 +32,120 @@ function Get-AvailableUpdates {
     Write-Host "`n=== Loading available updates... Please wait... ===" -ForegroundColor Yellow
     
     try {
-        $output = & $wingetPath upgrade --disable-interactivity --accept-source-agreements
+        $output = $null
+        $tempFile = [System.IO.Path]::GetTempFileName()
+        
+        # First try with the list command
+        try {
+            $process = Start-Process -FilePath $wingetPath -ArgumentList @('list', '--upgrade-available', '--accept-source-agreements') `
+                -NoNewWindow -Wait -PassThru -RedirectStandardOutput $tempFile -RedirectStandardError "$tempFile.error"
+            
+            if ($process.ExitCode -eq 0) {
+                $output = Get-Content -Path $tempFile -Raw -ErrorAction SilentlyContinue
+            } else {
+                $errorOutput = Get-Content -Path "$tempFile.error" -Raw -ErrorAction SilentlyContinue
+                Write-Host "Winget list command failed with exit code $($process.ExitCode)" -ForegroundColor Yellow
+                if ($errorOutput) {
+                    Write-Host "Error output: $errorOutput" -ForegroundColor Yellow
+                }
+            }
+        } catch {
+            Write-Host "Error running winget list: $_" -ForegroundColor Yellow
+        }
+        
+        # If no output or empty output, try with the upgrade command
+        if ([string]::IsNullOrWhiteSpace($output)) {
+            try {
+                $process = Start-Process -FilePath $wingetPath -ArgumentList @('upgrade', '--include-unknown', '--accept-source-agreements') `
+                    -NoNewWindow -Wait -PassThru -RedirectStandardOutput $tempFile -RedirectStandardError "$tempFile.error"
+                
+                if ($process.ExitCode -eq 0) {
+                    $output = Get-Content -Path $tempFile -Raw -ErrorAction SilentlyContinue
+                } else {
+                    $errorOutput = Get-Content -Path "$tempFile.error" -Raw -ErrorAction SilentlyContinue
+                    Write-Host "Winget upgrade command failed with exit code $($process.ExitCode)" -ForegroundColor Yellow
+                    if ($errorOutput) {
+                        Write-Host "Error output: $errorOutput" -ForegroundColor Yellow
+                    }
+                }
+            } catch {
+                Write-Host "Error running winget upgrade: $_" -ForegroundColor Yellow
+            }
+        }
+        
+        # Clean up temp files
+        Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -Path "$tempFile.error" -Force -ErrorAction SilentlyContinue
+        
+        # Save output for debugging
+        if ($output) {
+            $output | Out-File -FilePath "$env:TEMP\winget_upgrade_output.txt" -Force
+        } else {
+            Write-Host "No output received from winget commands." -ForegroundColor Yellow
+            return @()
+        }
+        
         $updates = @()
         
         # Clear the loading message
         [Console]::SetCursorPosition(0, [Console]::CursorTop - 1)
-        [Console]::WriteLine(("`r" + (" " * 80) + "`r").ToString())  # Clear the loading line
+        [Console]::WriteLine("`r" + (" " * 80) + "`r")  # Clear the loading line
+        # Check if there are no updates available
+        if ([string]::IsNullOrWhiteSpace($output) -or 
+            $output -match 'No installed package found matching input criteria' -or 
+            $output -match 'No updates available' -or
+            $output -match 'No package found') {
+            Write-Host "No updates available." -ForegroundColor Yellow
+            return $updates
+        }
         
-        # Skip the header lines (first 2 lines)
-        for ($i = 2; $i -lt $output.Count; $i++) {
-            $line = $output[$i].Trim()
-            if ($line -match '^(.+?)\s{2,}(.+?)\s{2,}(\S+)\s+(\S+)\s*$') {
-                $updates += [PSCustomObject]@{
-                    Name     = $matches[1].Trim()
-                    Id       = $matches[2].Trim()
-                    Version  = $matches[3].Trim()
-                    Available = $matches[4].Trim()
-                    Selected = $false
+        # Try to parse the output as a table
+        try {
+            # Split the output into lines and clean them up
+            $lines = $output -split "[\r\n]" | Where-Object { 
+                -not [string]::IsNullOrWhiteSpace($_) -and 
+                -not $_.Trim().StartsWith('---') -and
+                -not $_.Trim().StartsWith('Name') -and
+                -not $_.Trim().StartsWith('Found') -and
+                -not $_.Contains('up to date')
+            }
+            
+            # Process each line that looks like a package entry
+            foreach ($line in $lines) {
+                $line = $line.Trim()
+                
+                # Skip empty lines and separators
+                if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
+                    continue
+                }
+                
+                # Try to extract package info using a more flexible approach
+                $parts = $line -split '\s{2,}' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+                
+                if ($parts.Count -ge 4) {
+                    $name = $parts[0].Trim()
+                    $id = $parts[1].Trim()
+                    $version = $parts[2].Trim()
+                    $available = $parts[3].Trim()
+                    
+                    # Skip invalid entries
+                    if ($name -eq '---' -or $id -eq '---' -or $version -eq '---' -or $available -eq '---') {
+                        continue
+                    }
+                    
+                    $update = New-Object PSObject -Property @{
+                        Name = $name
+                        Id = $id
+                        Version = $version
+                        Available = $available
+                        Selected = $false
+                    }
+                    $updates += $update
                 }
             }
+        } catch {
+            Write-Host "Error parsing winget output: $_" -ForegroundColor Red
+            Write-Host "Raw output saved to $env:TEMP\winget_upgrade_output.txt" -ForegroundColor Yellow
         }
     
         return $updates
@@ -49,69 +163,105 @@ function Install-SelectedPackages {
     )
     
     $selectedPackages = $Packages | Where-Object { $_.Selected }
-    
     if ($selectedPackages.Count -eq 0) {
-        Write-Host "`nNo packages selected for installation." -ForegroundColor Yellow
+        Write-Host "No packages selected for installation." -ForegroundColor Yellow
         return
     }
     
-    Write-Host "`n=== The following packages will be installed: ===" -ForegroundColor Yellow
-    foreach ($pkg in $selectedPackages) {
-        Write-Host "- $($pkg.Name) ($($pkg.Id)) - $($pkg.Version) -> $($pkg.Available)"
+    Write-Host "`nThe following packages will be installed:" -ForegroundColor Cyan
+    $selectedPackages | ForEach-Object { 
+        $newVersion = if ($_.Available -eq 'winget') { 'latest' } else { $_.Available }
+        Write-Host ("- {0} (Current: {1} -> New: {2})" -f $_.Name, $_.Version, $newVersion)
     }
     
-    $confirm = Read-Host "`nProceed with installation? (Y/N)"
-    if ($confirm -ne 'Y' -and $confirm -ne 'y') {
-        Write-Host "Installation cancelled." -ForegroundColor Yellow
+    $confirmation = Read-Host "`nDo you want to proceed with installation? (Y/N)"
+    if ($confirmation -notmatch '^[yY]$') {
+        Write-Host "Installation cancelled by user." -ForegroundColor Yellow
         return
     }
     
     $successCount = 0
-    $failedCount = 0
+    $failCount = 0
+    $failedPackages = @()
     
     foreach ($pkg in $selectedPackages) {
-        Write-Host "`n=== Installing $($pkg.Name) ($($pkg.Id))... ===" -ForegroundColor Yellow
+        $pkgName = $pkg.Name
+        $pkgId = $pkg.Id
+        $targetVersion = $pkg.Available
         
-        # Try with --id first
-        $process = Start-Process -FilePath $wingetPath -ArgumentList @(
-            'upgrade',
-            '--id', $pkg.Id,
-            '--disable-interactivity',
-            '--accept-source-agreements',
-            '--silent',
-            '--accept-package-agreements',
-            '--accept-source-agreements'
-        ) -NoNewWindow -PassThru -Wait
+        Write-Host ("`n=== Installing {0} ===" -f $pkgName) -ForegroundColor Cyan
         
-        if ($process.ExitCode -ne 0) {
-            # If that fails, try with --name as fallback
-            Write-Host "Attempting alternative installation method..." -ForegroundColor Yellow
-            $process = Start-Process -FilePath $wingetPath -ArgumentList @(
-                'upgrade',
-                '--name', "$($pkg.Name)",
-                '--disable-interactivity',
-                '--accept-source-agreements',
-                '--silent',
-                '--accept-package-agreements',
-                '--accept-source-agreements'
-            ) -NoNewWindow -PassThru -Wait
+        # Try different installation methods in order of specificity
+        $methods = @(
+            @{ Type = 'id'; Args = @('upgrade', '--id', $pkgId, '--version', $targetVersion, '--disable-interactivity', '--accept-source-agreements', '--silent') },
+            @{ Type = 'id'; Args = @('upgrade', '--id', $pkgId, '--disable-interactivity', '--accept-source-agreements', '--silent') },
+            @{ Type = 'name'; Args = @('upgrade', '--name', $pkgName, '--version', $targetVersion, '--disable-interactivity', '--accept-source-agreements', '--silent') },
+            @{ Type = 'name'; Args = @('upgrade', '--name', $pkgName, '--disable-interactivity', '--accept-source-agreements', '--silent') }
+        )
+        
+        $success = $false
+        $lastError = $null
+        
+        foreach ($method in $methods) {
+            if ($method.Type -eq 'id' -and [string]::IsNullOrEmpty($pkgId)) { continue }
+            if ($method.Type -eq 'name' -and [string]::IsNullOrEmpty($pkgName)) { continue }
+            
+            $methodDesc = if ($method.Args -contains '--version') { 
+                "with exact version" 
+            } else { 
+                "with latest version" 
+            }
+            
+            Write-Host ("Trying to install using {0} {1}..." -f $method.Type.ToUpper(), $methodDesc) -ForegroundColor DarkGray
+            
+            $process = Start-Process -FilePath $wingetPath -ArgumentList $method.Args -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$env:TEMP\winget_stdout.txt" -RedirectStandardError "$env:TEMP\winget_stderr.txt"
+            
+            if ($process.ExitCode -eq 0) {
+                $success = $true
+                Write-Host ("Successfully installed {0}" -f $pkgName) -ForegroundColor Green
+                $successCount++
+                break
+            } else {
+                $errorOutput = Get-Content "$env:TEMP\winget_stderr.txt" -Raw -ErrorAction SilentlyContinue
+                if ([string]::IsNullOrWhiteSpace($errorOutput)) {
+                    $errorOutput = Get-Content "$env:TEMP\winget_stdout.txt" -Raw -ErrorAction SilentlyContinue
+                }
+                $lastError = $errorOutput.Trim()
+                Write-Host ("Attempt failed: {0}" -f ($lastError -split "`n" | Select-Object -First 1)) -ForegroundColor DarkGray
+            }
         }
         
-        if ($process.ExitCode -eq 0) {
-            Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
-            $successCount++
-        } else {
-            Write-Host "Failed to install $($pkg.Name) (Exit code: $($process.ExitCode))" -ForegroundColor Red
-            $failedCount++
+        if (-not $success) {
+            $errorMsg = "Failed to install $pkgName"
+            if ($lastError) {
+                $errorMsg += ": $($lastError -replace "`r?`n", ' ' -replace '\s+', ' ' -replace '^[^a-zA-Z0-9]', '')"
+            } else {
+                $errorMsg += " (Unknown error)"
+            }
+            
+            Write-Host $errorMsg -ForegroundColor Red
+            $failedPackages += $errorMsg
+            $failCount++
         }
     }
     
-    # Show summary
+    # Show installation summary
     Write-Host "`n=== Installation Summary ===" -ForegroundColor Cyan
-    Write-Host "Successfully installed: $successCount" -ForegroundColor Green
-    if ($failedCount -gt 0) {
-        Write-Host "Failed to install: $failedCount" -ForegroundColor Red
+    Write-Host ("Successfully installed: {0}" -f $successCount) -ForegroundColor Green
+    
+    if ($failCount -gt 0) {
+        Write-Host ("Failed to install: {0}" -f $failCount) -ForegroundColor Red
+        Write-Host "`nFailed packages:" -ForegroundColor Yellow
+        $failedPackages | ForEach-Object { Write-Host ("- {0}" -f $_) }
+        
+        Write-Host "`nTroubleshooting tips:" -ForegroundColor Yellow
+        Write-Host "1. Make sure you have sufficient permissions (run as Administrator)"
+        Write-Host "2. Check if the package name or ID is correct"
+        Write-Host "3. Try running 'winget upgrade' manually to see more detailed error messages"
     }
+    
+    Write-Host "`nPress any key to return to the main menu..."
+    $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 }
 
 # Function to display packages in a formatted table
@@ -158,51 +308,102 @@ function Select-PackagesInteractive {
     )
     
     $cursorPos = 0
-    $exitKey = [System.ConsoleKey]::Enter
     $selectionMade = $false
     
-    while (-not $selectionMade) {
-        # Clear console and show header
-        Clear-Host
-        Write-Host "=== Select Packages to Upgrade ===" -ForegroundColor Cyan
-        Write-Host "Use Up/Down arrows to navigate, Space to select, Enter to confirm, Q to quit"
-        Write-Host ("-" * 80)
+    # Get console window height to handle paging
+    $windowHeight = $Host.UI.RawUI.WindowSize.Height - 6  # Leave room for header and prompt
+    $pageStart = 0
+    
+    # Hide cursor during selection
+    $originalCursorVisible = [Console]::CursorVisible
+    [Console]::CursorVisible = $false
+    
+    try {
+        while (-not $selectionMade) {
+            # Calculate visible range
+            $pageEnd = [Math]::Min($pageStart + $windowHeight, $Packages.Count)
+            
+            # Clear console and show header
+            [Console]::SetCursorPosition(0, 0)
+            Write-Host "=== Select Packages to Upgrade ===" -ForegroundColor Cyan
+            Write-Host "Use Up/Down/PageUp/PageDown to navigate, Space to select, Enter to confirm, Q to quit"
+            Write-Host ("-" * 80)
+            
+            # Display visible page of packages
+            for ($i = $pageStart; $i -lt $pageEnd; $i++) {
+                $pkg = $Packages[$i]
+                $prefix = if ($i -eq $cursorPos) { "->" } else { "  " }
+                $status = if ($pkg.Selected) { "[X]" } else { "[ ]" }
+                $nameDisplay = $pkg.Name
+                if ($nameDisplay.Length -gt 35) {
+                    $nameDisplay = $nameDisplay.Substring(0, 35) + "..."
+                }
+                
+                # Build the output line
+                $line = "$prefix $($status.PadRight(3)) $($nameDisplay.PadRight(40).Substring(0, [Math]::Min(40, $nameDisplay.Length)))"
+                $line += " $($pkg.Version.PadRight(15)) $($pkg.Available.PadRight(15))"
+                
+                # Clear the line before writing to prevent ghosting
+                [Console]::Write("`r" + (" " * $Host.UI.RawUI.WindowSize.Width) + "`r")
+                Write-Host $line
+            }
+            
+            # Display page info if there are multiple pages
+            if ($Packages.Count -gt $windowHeight) {
+                $currentPage = [Math]::Floor($cursorPos / $windowHeight) + 1
+                $totalPages = [Math]::Ceiling($Packages.Count / $windowHeight)
+                Write-Host ("`nPage {0} of {1}" -f $currentPage, $totalPages)
+            }
         
-        # Display packages
-        for ($i = 0; $i -lt $Packages.Count; $i++) {
-            $pkg = $Packages[$i]
-            $prefix = if ($i -eq $cursorPos) { "->" } else { "  " }
-            $status = if ($pkg.Selected) { "[X]" } else { "[ ]" }
-            Write-Host ("{0} {1,-3} {2,-40} {3,-15} {4,-15}" -f 
-                $prefix, $status, 
-                ($pkg.Name.Substring(0, [Math]::Min($pkg.Name.Length, 35)) + (if ($pkg.Name.Length -gt 35) { "..." } else { "" })),
-                $pkg.Version,
-                $pkg.Available)
-        }
-        
-        # Get user input
-        $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-        
-        switch ($key.VirtualKeyCode) {
-            38 { # Up arrow
-                $cursorPos = [Math]::Max(0, $cursorPos - 1)
+            # Get user input
+            $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+            
+            switch ($key.VirtualKeyCode) {
+                38 { # Up arrow
+                    $cursorPos = [Math]::Max(0, $cursorPos - 1)
+                    if ($cursorPos -lt $pageStart) {
+                        $pageStart = [Math]::Max(0, $pageStart - 1)
+                    }
+                }
+                40 { # Down arrow
+                    $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + 1)
+                    if ($cursorPos -ge $pageStart + $windowHeight) {
+                        $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + 1)
+                    }
+                }
+                33 { # Page up
+                    $cursorPos = [Math]::Max(0, $cursorPos - $windowHeight)
+                    $pageStart = [Math]::Max(0, $pageStart - $windowHeight)
+                }
+                34 { # Page down
+                    $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + $windowHeight)
+                    $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + $windowHeight)
+                }
+                32 { # Space - toggle selection
+                    $Packages[$cursorPos].Selected = -not $Packages[$cursorPos].Selected
+                }
+                13 { # Enter - confirm selection
+                    $selectionMade = $true
+                }
+                81 { # Q - quit
+                    return $null
+                }
             }
-            40 { # Down arrow
-                $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + 1)
-            }
-            32 { # Space
-                $Packages[$cursorPos].Selected = -not $Packages[$cursorPos].Selected
-            }
-            13 { # Enter
-                $selectionMade = $true
-            }
-            81 { # Q
-                return $null
+            
+            # Adjust page start if cursor is outside current page
+            if ($cursorPos -lt $pageStart) {
+                $pageStart = $cursorPos
+            } elseif ($cursorPos -ge $pageStart + $windowHeight) {
+                $pageStart = [Math]::Max(0, $cursorPos - $windowHeight + 1)
             }
         }
     }
+    finally {
+        # Restore cursor visibility
+        [Console]::CursorVisible = $originalCursorVisible
+    }
     
-    return $Packages
+    return $Packages | Where-Object { $_.Selected }
 }
 
 # Check if winget is available

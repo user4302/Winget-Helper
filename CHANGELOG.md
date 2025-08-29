@@ -5,19 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.1] - 2025-08-29
+
+### Fixed
+- Fixed syntax error in try-catch block in Get-AvailableUpdates function
+- Improved error handling for winget output parsing
+- Fixed issue with package selection interface showing headers as selectable items
+- Resolved issues with winget command execution and output handling
+
+### Changed
+- Updated package installation logic to be more robust
+- Improved error messages and user feedback
+- Enhanced output formatting for better readability
+- Better handling of winget command execution
 
 ### Added
-
-- Initial project setup
-- Basic version control structure
-- CHANGELOG.md for tracking changes
-- Updated README.md with project information
-- Created main script with basic structure
-- Implemented winget availability check
-- Added function to list available updates
-- Added test script for winget output analysis
-- Improved error handling and logging
+- Support for handling different winget output formats
+- Better detection of available updates
+- More detailed error reporting for troubleshooting
+- Added test-winget.ps1 for testing winget functionality
+- Improved documentation and error messages
 - Enhanced output formatting with aligned columns
 - Added update summary information
 - Added comprehensive command-line parameters

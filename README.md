@@ -1,6 +1,6 @@
 # Winget Upgrade Helper
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)](CHANGELOG.md)
 
 A powerful PowerShell script to help manage Windows package updates using winget with an intuitive interface and advanced features.
 
@@ -14,6 +14,9 @@ A powerful PowerShell script to help manage Windows package updates using winget
 - 📊 Detailed update summary and statistics
 - 🛡️ Safety features like `-WhatIf` and `-Force` parameters
 - 📝 Comprehensive logging and error handling
+- 🚀 Improved winget command execution and output parsing
+- 🔄 Better handling of different winget output formats
+- 📱 Test suite for verifying functionality
 
 ## Prerequisites
 
@@ -26,6 +29,7 @@ A powerful PowerShell script to help manage Windows package updates using winget
 
 1. Download the `winget-upgrade-helper.ps1` script
 2. (Optional) Place it in a directory in your system PATH
+3. Ensure you have the latest version of winget installed from the Microsoft Store
 
 ## Usage
 
