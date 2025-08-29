@@ -20,9 +20,10 @@ function List-WingetUpdates {
     param (
         [switch]$AsObject
     )
-    
-    Write-Host "Checking for available updates..."
-    Log-Message "Checking for available updates..." "output"
+    if (-not $AsObject){
+        Write-Host "Checking for available updates..."
+        Log-Message "Checking for available updates..." "output"
+    }
     
     # Get the updates without showing progress
     $wingetOutput = & {
@@ -42,6 +43,8 @@ function List-WingetUpdates {
             $inTable = $false
             
             foreach ($line in $output) {
+                # Replace special ellipsis characters with regular dots
+                $line = $line -replace [char]0x2026, '...'  # Replace horizontal ellipsis with three dots
                 $trimmed = $line.Trim()
                 
                 # Skip empty lines and progress indicators
@@ -75,8 +78,8 @@ function List-WingetUpdates {
     
     if ($AsObject) {
         # Process output for object return (used internally by other functions)
-        $filteredOutput = $wingetOutput -split "`r?`n" | Where-Object { 
-            $_ -notmatch "Γûê" -and 
+        $wingetOutput -replace [char]0x2026, '...' -split "`r?`n" | Where-Object { 
+            $_ -notmatch "[\u00C3\u00AE\u00C2\u00AA]" -and  # Match common encoding artifacts
             $_ -notmatch "Failed in attempting to" -and 
             $_ -notmatch "^Name\s+Id\s+Version\s+Available\s+Source$" -and
             $_ -notmatch "The following packages have an upgrade available" -and 
@@ -93,7 +96,6 @@ function List-WingetUpdates {
                 }
             }
         }
-        return $filteredOutput
     }
     else {
         # Return raw output for display
