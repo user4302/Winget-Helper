@@ -2,70 +2,103 @@
 
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
 
-The Winget Upgrade Helper is a PowerShell script designed to simplify the process of managing software updates using the Windows Package Manager (winget). This script allows you to list available updates, download offline installers, install updates, and export or import update lists.
-
-> **Note**: This is a fresh start of the project. Development is in progress.
+A powerful PowerShell script to help manage Windows package updates using winget with an intuitive interface and advanced features.
 
 ## Features
 
-- **List Available Updates**: Check for software updates available through winget.
-- **Download Offline Installers**: Download installers for updates to a specified directory.
-- **Install Updates**: Install updates directly from the list of available updates.
-- **Export Update List**: Save the list of available updates to a file for later use.
-- **Import Update List**: Load a list of updates from a file and perform actions on them.
+- ✅ Check for available updates across all sources
+- 📋 List updates in a clean, readable table format
+- 🔍 Filter updates by source (winget, Microsoft Store, etc.)
+- ⚡ Install all updates or specific updates
+- 🎯 Interactive mode for selecting updates to install
+- 📊 Detailed update summary and statistics
+- 🛡️ Safety features like `-WhatIf` and `-Force` parameters
+- 📝 Comprehensive logging and error handling
 
 ## Prerequisites
 
-- Windows 10 or later
+- Windows 10/11
+- PowerShell 7.0 or later
 - Windows Package Manager (winget) installed
-- PowerShell 7 or later
+- Administrator privileges
 
 ## Installation
 
-1. Clone the repository or download the script file `winget_upgrade_helper.ps1`.
-2. Ensure that winget is installed and configured on your system.
+### Option 1: Clone the repository
+
+```powershell
+# Clone the repository
+git clone https://github.com/yourusername/winget-upgrade-helper.git
+cd winget-upgrade-helper
+```
+
+### Option 2: Direct download
+
+1. Download the latest release from the [releases page](https://github.com/yourusername/winget-upgrade-helper/releases)
+2. Extract the ZIP file
+3. Open a PowerShell terminal as Administrator
+4. Navigate to the extracted directory
 
 ## Usage
 
-1. **Run via PowerShell**:
-   - Open PowerShell with administrative privileges.
-   - Navigate to the directory containing `winget_upgrade_helper.ps1`.
-   - Run the script using the command:
+### Basic usage
 
-     ```powershell
-     .\winget_upgrade_helper.ps1
-     ```
+```powershell
+# List all available updates
+.\winget-upgrade-helper.ps1
 
-2. **Run by Double-Clicking**:
-   - Navigate to the directory containing `winget_upgrade_helper.ps1`.
-   - Double-click the `winget_upgrade_helper.ps1` file to execute it.
+# List updates from winget source only
+.\winget-upgrade-helper.ps1 -Source Winget
 
-3. Follow the on-screen menu to choose your desired action:
-   - **1**: Show available updates
-   - **2**: Import updates from file
-   - **0**: Exit
+# Install all available updates (with confirmation)
+.\winget-upgrade-helper.ps1 -InstallAll
 
-## Menu Options
+# Install specific updates by ID or name (supports wildcards)
+.\winget-upgrade-helper.ps1 -Install "*Visual Studio*", "*Git*"
 
-- **Show Available Updates**: Lists all updates available through winget.
-- **Download Offline Installers**: Downloads the installers for selected updates to a specified directory.
-- **Install Updates**: Installs the selected updates directly.
-- **Export Updates to File**: Saves the list of available updates to a `.wuh` file.
-- **Import Updates from File**: Loads updates from a `.wuh` file and allows you to download or install them.
+# Skip confirmation prompts
+.\winget-upgrade-helper.ps1 -InstallAll -Force
 
-## Notes
+# Preview what would be installed
+.\winget-upgrade-helper.ps1 -InstallAll -WhatIf
+```
 
-- Ensure that you have the necessary permissions to run scripts and install software on your system.
-- The script checks for existing installer files and skips downloading if they are already present.
+### Command-line parameters
 
-## License
+| Parameter | Description | Example |
+|-----------|-------------|---------|
+| `-List` | List available updates (default) | `-List` |
+| `-InstallAll` | Install all available updates | `-InstallAll` |
+| `-Install` | Install specific updates by ID/name | `-Install "*Visual Studio*", "Git"` |
+| `-Source` | Filter updates by source | `-Source Winget` |
+| `-Force` | Skip confirmation prompts | `-Force` |
+| `-WhatIf` | Show what would happen | `-WhatIf` |
+| `-LogFile` | Specify custom log file | `-LogFile "C:\logs\updates.log"` |
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
+### Examples
+
+```powershell
+# List updates from Microsoft Store only
+.\winget-upgrade-helper.ps1 -Source MSStore
+
+# Install all updates without confirmation
+.\winget-upgrade-helper.ps1 -InstallAll -Force
+
+# Install specific updates with wildcards
+.\winget-upgrade-helper.ps1 -Install "*Python*", "*Node*"
+
+# Preview what would be installed from winget
+.\winget-upgrade-helper.ps1 -Source Winget -WhatIf
+```
 
 ## Contributing
 
-Contributions are welcome! Please fork the repository and submit a pull request with your changes.
+Contributions are welcome! Please read the [contributing guidelines](CONTRIBUTING.md) before submitting a pull request.
 
-## Contact
+## License
 
-For questions or feedback, please contact me via GitLab. You can use the issues tab or other available methods within GitLab to reach out.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for a list of changes in each version.
