@@ -16,3 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Created main script with basic structure
 - Implemented winget availability check
 - Added function to list available updates
+- Added test script for winget output analysis
+- Improved error handling and logging
+
+### Next Steps
+
+- [ ] Test the script with actual winget output
+- [ ] Fix winget output parsing based on test results
+- [ ] Add command-line parameters for better usability
+- [ ] Implement update installation functionality
