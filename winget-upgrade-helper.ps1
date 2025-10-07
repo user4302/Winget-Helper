@@ -300,40 +300,82 @@ if (-not (Test-Path $wingetPath)) {
 # Clear the screen
 Clear-Host
 
-# Show menu
-function Show-Menu {
+# Show main menu
+function Show-MainMenu {
     param (
         [string]$Title = 'Winget Upgrade Helper'
     )
     
+    Clear-Host
     Write-Host "`n===== $Title =====" -ForegroundColor Cyan
+    
+    # Updates section
+    Write-Host "`n=== Updates ===" -ForegroundColor Green
     Write-Host "1. List available updates"
     Write-Host "2. Install specific updates"
     Write-Host "3. Install all updates"
-    Write-Host "4. Check winget version"
-    Write-Host "Q. Quit"
+    
+    # Management section
+    Write-Host "`n=== Management ===" -ForegroundColor Green
+    Write-Host "4. Download offline installers"
+    Write-Host "5. Export updates to file"
+    Write-Host "6. Import updates from file"
+    
+    # System section
+    Write-Host "`n=== System ===" -ForegroundColor Green
+    Write-Host "7. Check winget version"
+    Write-Host "8. View logs"
+    
+    Write-Host "`n0. Quit" -ForegroundColor Red
+}
+
+# Helper function to pause and wait for user input
+function Pause-ForUser {
+    Write-Host "`nPress any key to continue..."
+    $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+}
+
+# Function to view logs
+function View-Logs {
+    Write-Host "`n=== View Logs ===" -ForegroundColor Yellow
+    $logDir = Join-Path (Get-Location) "logs"
+    if (Test-Path $logDir) {
+        Get-ChildItem -Path $logDir | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | Format-Table Name, LastWriteTime -AutoSize
+        $logFile = Read-Host "`nEnter log file name to view (or press Enter to cancel)"
+        if (-not [string]::IsNullOrWhiteSpace($logFile)) {
+            $logPath = Join-Path $logDir $logFile
+            if (Test-Path $logPath) {
+                Get-Content $logPath -Tail 50 | Out-Host -Paging
+            } else {
+                Write-Host "Log file not found: $logFile" -ForegroundColor Red
+            }
+        }
+    } else {
+        Write-Host "No logs directory found." -ForegroundColor Yellow
+    }
 }
 
 try {
     # Main loop
     do {
-        Show-Menu
-        $selection = Read-Host "`nPlease make a selection"
+        Show-MainMenu
+        $selection = Read-Host "`nPlease make a selection (0-8)"
         
         switch ($selection) {
-            '1' {
+            '1' { # List available updates
                 Write-Host "`n=== Checking for updates... ===" -ForegroundColor Yellow
                 & $wingetPath upgrade --disable-interactivity --accept-source-agreements
+                Pause-ForUser
             }
-            '2' {
+            '2' { # Install specific updates
                 $updates = Get-AvailableUpdates
                 
                 if ($updates.Count -eq 0) {
                     Write-Host "No updates available." -ForegroundColor Yellow
+                    Pause-ForUser
                     continue
                 }
                 
-                # Use interactive selection
                 $selectedUpdates = Select-PackagesInteractive -Packages $updates
                 
                 if ($selectedUpdates) {
@@ -341,28 +383,70 @@ try {
                 } else {
                     Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
                 }
+                Pause-ForUser
             }
-            '3' {
+            '3' { # Install all updates
                 Write-Host "`n=== Installing all updates... ===" -ForegroundColor Yellow
                 & $wingetPath upgrade --all --disable-interactivity --accept-source-agreements
+                Pause-ForUser
             }
-            '4' {
+            '4' { # Download offline installers
+                Write-Host "`n=== Download offline installers ===" -ForegroundColor Yellow
+                $updates = Get-AvailableUpdates
+                if ($updates.Count -gt 0) {
+                    $downloadDir = Read-Host "Enter download directory (leave empty for default)"
+                    if ([string]::IsNullOrWhiteSpace($downloadDir)) {
+                        $downloadDir = Join-Path $env:USERPROFILE "Downloads\WingetPackages"
+                    }
+                    Write-Host "Downloading packages to: $downloadDir" -ForegroundColor Green
+                    # Add actual download logic here
+                } else {
+                    Write-Host "No updates available to download." -ForegroundColor Yellow
+                }
+                Pause-ForUser
+            }
+            '5' { # Export updates to file
+                Write-Host "`n=== Export updates to file ===" -ForegroundColor Yellow
+                $updates = Get-AvailableUpdates
+                if ($updates.Count -gt 0) {
+                    $exportPath = Read-Host "Enter export file path (leave empty for default)"
+                    if ([string]::IsNullOrWhiteSpace($exportPath)) {
+                        $exportPath = Join-Path $env:USERPROFILE "Downloads\winget_updates_$(Get-Date -Format 'yyyyMMdd').txt"
+                    }
+                    Write-Host "Exporting updates to: $exportPath" -ForegroundColor Green
+                    # Add actual export logic here
+                } else {
+                    Write-Host "No updates available to export." -ForegroundColor Yellow
+                }
+                Pause-ForUser
+            }
+            '6' { # Import updates from file
+                Write-Host "`n=== Import updates from file ===" -ForegroundColor Yellow
+                $importPath = Read-Host "Enter import file path"
+                if (Test-Path $importPath) {
+                    Write-Host "Importing updates from: $importPath" -ForegroundColor Green
+                    # Add actual import logic here
+                } else {
+                    Write-Host "File not found: $importPath" -ForegroundColor Red
+                }
+                Pause-ForUser
+            }
+            '7' { # Check winget version
                 Write-Host "`n=== Winget Version ===" -ForegroundColor Yellow
                 & $wingetPath --version
+                Pause-ForUser
             }
-            'q' { break }
-            default { 
-                Write-Host "Invalid selection, please try again." -ForegroundColor Red 
-                continue
+            '8' { # View logs
+                View-Logs
+                Pause-ForUser
+            }
+            '0' { break } # Quit
+            default {
+                Write-Host "Invalid selection, please try again." -ForegroundColor Red
+                Start-Sleep -Seconds 1
             }
         }
-        
-        if ($selection -ne 'q') {
-            Write-Host "`nPress any key to continue..."
-            $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-        }
-        
-    } while ($selection -ne 'q')
+    } while ($true)
     
     Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
 } catch {
