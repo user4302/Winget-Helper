@@ -32,127 +32,90 @@ function Get-AvailableUpdates {
     Write-Host "`n=== Loading available updates... Please wait... ===" -ForegroundColor Yellow
     
     try {
-        $output = $null
-        $tempFile = [System.IO.Path]::GetTempFileName()
+        # Get updates in text format
+        $output = & $wingetPath list --upgrade-available --include-unknown --accept-source-agreements 2>&1
         
-        # First try with the list command
-        try {
-            $process = Start-Process -FilePath $wingetPath -ArgumentList @('list', '--upgrade-available', '--accept-source-agreements') `
-                -NoNewWindow -Wait -PassThru -RedirectStandardOutput $tempFile -RedirectStandardError "$tempFile.error"
-            
-            if ($process.ExitCode -eq 0) {
-                $output = Get-Content -Path $tempFile -Raw -ErrorAction SilentlyContinue
-            } else {
-                $errorOutput = Get-Content -Path "$tempFile.error" -Raw -ErrorAction SilentlyContinue
-                Write-Host "Winget list command failed with exit code $($process.ExitCode)" -ForegroundColor Yellow
-                if ($errorOutput) {
-                    Write-Host "Error output: $errorOutput" -ForegroundColor Yellow
-                }
-            }
-        } catch {
-            Write-Host "Error running winget list: $_" -ForegroundColor Yellow
+        # Check if there was an error
+        if ($LASTEXITCODE -ne 0) {
+            throw "Winget command failed with exit code $LASTEXITCODE"
         }
         
-        # If no output or empty output, try with the upgrade command
-        if ([string]::IsNullOrWhiteSpace($output)) {
-            try {
-                $process = Start-Process -FilePath $wingetPath -ArgumentList @('upgrade', '--include-unknown', '--accept-source-agreements') `
-                    -NoNewWindow -Wait -PassThru -RedirectStandardOutput $tempFile -RedirectStandardError "$tempFile.error"
-                
-                if ($process.ExitCode -eq 0) {
-                    $output = Get-Content -Path $tempFile -Raw -ErrorAction SilentlyContinue
-                } else {
-                    $errorOutput = Get-Content -Path "$tempFile.error" -Raw -ErrorAction SilentlyContinue
-                    Write-Host "Winget upgrade command failed with exit code $($process.ExitCode)" -ForegroundColor Yellow
-                    if ($errorOutput) {
-                        Write-Host "Error output: $errorOutput" -ForegroundColor Yellow
-                    }
-                }
-            } catch {
-                Write-Host "Error running winget upgrade: $_" -ForegroundColor Yellow
-            }
-        }
-        
-        # Clean up temp files
-        Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
-        Remove-Item -Path "$tempFile.error" -Force -ErrorAction SilentlyContinue
-        
-        # Save output for debugging
-        if ($output) {
-            $output | Out-File -FilePath "$env:TEMP\winget_upgrade_output.txt" -Force
-        } else {
-            Write-Host "No output received from winget commands." -ForegroundColor Yellow
-            return @()
-        }
-        
-        $updates = @()
-        
-        # Clear the loading message
-        [Console]::SetCursorPosition(0, [Console]::CursorTop - 1)
-        [Console]::WriteLine("`r" + (" " * 80) + "`r")  # Clear the loading line
-        # Check if there are no updates available
-        if ([string]::IsNullOrWhiteSpace($output) -or 
-            $output -match 'No installed package found matching input criteria' -or 
-            $output -match 'No updates available' -or
-            $output -match 'No package found') {
-            Write-Host "No updates available." -ForegroundColor Yellow
-            return $updates
-        }
-        
-        # Try to parse the output as a table
-        try {
-            # Split the output into lines and clean them up
-            $lines = $output -split "[\r\n]" | Where-Object { 
-                -not [string]::IsNullOrWhiteSpace($_) -and 
-                -not $_.Trim().StartsWith('---') -and
-                -not $_.Trim().StartsWith('Name') -and
-                -not $_.Trim().StartsWith('Found') -and
-                -not $_.Contains('up to date')
-            }
-            
-            # Process each line that looks like a package entry
-            foreach ($line in $lines) {
-                $line = $line.Trim()
-                
-                # Skip empty lines and separators
-                if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
-                    continue
-                }
-                
-                # Try to extract package info using a more flexible approach
-                $parts = $line -split '\s{2,}' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-                
-                if ($parts.Count -ge 4) {
-                    $name = $parts[0].Trim()
-                    $id = $parts[1].Trim()
-                    $version = $parts[2].Trim()
-                    $available = $parts[3].Trim()
-                    
-                    # Skip invalid entries
-                    if ($name -eq '---' -or $id -eq '---' -or $version -eq '---' -or $available -eq '---') {
-                        continue
-                    }
-                    
-                    $update = New-Object PSObject -Property @{
-                        Name = $name
-                        Id = $id
-                        Version = $version
-                        Available = $available
-                        Selected = $false
-                    }
-                    $updates += $update
-                }
-            }
-        } catch {
-            Write-Host "Error parsing winget output: $_" -ForegroundColor Red
-            Write-Host "Raw output saved to $env:TEMP\winget_upgrade_output.txt" -ForegroundColor Yellow
-        }
-    
-        return $updates
+        return Parse-WingetTextOutput $output
     } catch {
         Write-Host "Error retrieving updates: $_" -ForegroundColor Red
         return @()
     }
+}
+
+# Helper function to parse text output
+function Parse-WingetTextOutput {
+    param([string]$output)
+    
+    $lines = $output -split "`n" | Where-Object { 
+        -not [string]::IsNullOrWhiteSpace($_) -and 
+        -not $_.Trim().StartsWith('---') -and
+        -not $_.Trim().StartsWith('Name') -and
+        -not $_.Contains('up to date') -and
+        -not $_.Contains('No installed package found') -and
+        -not $_.Contains('No updates available') -and
+        -not $_.Contains('package(s) have version numbers that cannot be determined')
+    }
+    
+    $updates = @()
+    
+    foreach ($line in $lines) {
+        $line = $line.Trim()
+        if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
+            continue
+        }
+        
+        # Split on 2 or more spaces to handle the columns
+        $parts = $line -split '\s{2,}'
+        
+        # Skip if we don't have enough parts
+        if ($parts.Count -lt 3) { continue }
+        
+        # The format is: Name Id Version Available Source
+        # But the name might contain spaces, so we need to be careful
+        
+        # The ID is usually the last part before the version
+        # Find the first part that looks like a version number
+        $versionIndex = -1
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            if ($parts[$i] -match '^\d+\.\d+(\.\d+.*)?$') {
+                $versionIndex = $i
+                break
+            }
+        }
+        
+        if ($versionIndex -eq -1) {
+            Write-Debug "Could not find version in line: $line"
+            continue
+        }
+        
+        $name = ($parts[0..($versionIndex-2)] -join ' ').Trim()
+        $id = $parts[$versionIndex-1]
+        $version = $parts[$versionIndex]
+        $available = $parts[$versionIndex+1]
+        $source = if ($parts.Count -gt $versionIndex + 2) { $parts[-1] } else { 'winget' }
+        
+        # Clean up the available version (remove source if it's included)
+        if ($available -eq 'winget') {
+            $available = 'Unknown'
+            $source = 'winget'
+        }
+        
+        $updates += [PSCustomObject]@{
+            Name = $name
+            Id = $id
+            Version = $version
+            Available = $available
+            Source = $source
+            Selected = $false
+        }
+    }
+    
+    return $updates
 }
 
 # Function to install specific packages
@@ -170,8 +133,7 @@ function Install-SelectedPackages {
     
     Write-Host "`nThe following packages will be installed:" -ForegroundColor Cyan
     $selectedPackages | ForEach-Object { 
-        $newVersion = if ($_.Available -eq 'winget') { 'latest' } else { $_.Available }
-        Write-Host ("- {0} (Current: {1} -> New: {2})" -f $_.Name, $_.Version, $newVersion)
+        Write-Host ("- {0} (Current: {1} -> New: {2})" -f $_.Name, $_.Version, ($_.Available -eq 'Unknown' ? 'latest' : $_.Available))
     }
     
     $confirmation = Read-Host "`nDo you want to proceed with installation? (Y/N)"
@@ -185,79 +147,44 @@ function Install-SelectedPackages {
     $failedPackages = @()
     
     foreach ($pkg in $selectedPackages) {
-        $pkgName = $pkg.Name
-        $pkgId = $pkg.Id
-        $targetVersion = $pkg.Available
+        Write-Host ("`n=== Installing {0} ===" -f $pkg.Name) -ForegroundColor Cyan
         
-        Write-Host ("`n=== Installing {0} ===" -f $pkgName) -ForegroundColor Cyan
-        
-        # Try different installation methods in order of specificity
-        $methods = @(
-            @{ Type = 'id'; Args = @('upgrade', '--id', $pkgId, '--version', $targetVersion, '--disable-interactivity', '--accept-source-agreements', '--silent') },
-            @{ Type = 'id'; Args = @('upgrade', '--id', $pkgId, '--disable-interactivity', '--accept-source-agreements', '--silent') },
-            @{ Type = 'name'; Args = @('upgrade', '--name', $pkgName, '--version', $targetVersion, '--disable-interactivity', '--accept-source-agreements', '--silent') },
-            @{ Type = 'name'; Args = @('upgrade', '--name', $pkgName, '--disable-interactivity', '--accept-source-agreements', '--silent') }
+        # Build the installation command
+        $args = @(
+            'upgrade'
+            '--id', $pkg.Id
+            '--disable-interactivity'
+            '--accept-source-agreements'
+            '--silent'
         )
         
-        $success = $false
-        $lastError = $null
-        
-        foreach ($method in $methods) {
-            if ($method.Type -eq 'id' -and [string]::IsNullOrEmpty($pkgId)) { continue }
-            if ($method.Type -eq 'name' -and [string]::IsNullOrEmpty($pkgName)) { continue }
-            
-            $methodDesc = if ($method.Args -contains '--version') { 
-                "with exact version" 
-            } else { 
-                "with latest version" 
-            }
-            
-            Write-Host ("Trying to install using {0} {1}..." -f $method.Type.ToUpper(), $methodDesc) -ForegroundColor DarkGray
-            
-            $process = Start-Process -FilePath $wingetPath -ArgumentList $method.Args -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$env:TEMP\winget_stdout.txt" -RedirectStandardError "$env:TEMP\winget_stderr.txt"
-            
-            if ($process.ExitCode -eq 0) {
-                $success = $true
-                Write-Host ("Successfully installed {0}" -f $pkgName) -ForegroundColor Green
-                $successCount++
-                break
-            } else {
-                $errorOutput = Get-Content "$env:TEMP\winget_stderr.txt" -Raw -ErrorAction SilentlyContinue
-                if ([string]::IsNullOrWhiteSpace($errorOutput)) {
-                    $errorOutput = Get-Content "$env:TEMP\winget_stdout.txt" -Raw -ErrorAction SilentlyContinue
-                }
-                $lastError = $errorOutput.Trim()
-                Write-Host ("Attempt failed: {0}" -f ($lastError -split "`n" | Select-Object -First 1)) -ForegroundColor DarkGray
-            }
+        # Add version if available
+        if ($pkg.Available -ne 'Unknown') {
+            $args += '--version', $pkg.Available
         }
         
-        if (-not $success) {
-            $errorMsg = "Failed to install $pkgName"
-            if ($lastError) {
-                $errorMsg += ": $($lastError -replace "`r?`n", ' ' -replace '\s+', ' ' -replace '^[^a-zA-Z0-9]', '')"
-            } else {
-                $errorMsg += " (Unknown error)"
-            }
-            
+        Write-Host "Running: winget $($args -join ' ')" -ForegroundColor DarkGray
+        $process = Start-Process -FilePath $wingetPath -ArgumentList $args -NoNewWindow -Wait -PassThru
+        
+        if ($process.ExitCode -eq 0) {
+            Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+            $successCount++
+        } else {
+            $errorMsg = "Failed to install $($pkg.Name) (Exit code: $($process.ExitCode))"
             Write-Host $errorMsg -ForegroundColor Red
             $failedPackages += $errorMsg
             $failCount++
         }
     }
     
-    # Show installation summary
+    # Show summary
     Write-Host "`n=== Installation Summary ===" -ForegroundColor Cyan
-    Write-Host ("Successfully installed: {0}" -f $successCount) -ForegroundColor Green
+    Write-Host "Successfully installed: $successCount" -ForegroundColor Green
     
     if ($failCount -gt 0) {
-        Write-Host ("Failed to install: {0}" -f $failCount) -ForegroundColor Red
+        Write-Host "Failed to install: $failCount" -ForegroundColor Red
         Write-Host "`nFailed packages:" -ForegroundColor Yellow
-        $failedPackages | ForEach-Object { Write-Host ("- {0}" -f $_) }
-        
-        Write-Host "`nTroubleshooting tips:" -ForegroundColor Yellow
-        Write-Host "1. Make sure you have sufficient permissions (run as Administrator)"
-        Write-Host "2. Check if the package name or ID is correct"
-        Write-Host "3. Try running 'winget upgrade' manually to see more detailed error messages"
+        $failedPackages | ForEach-Object { Write-Host "- $_" }
     }
     
     Write-Host "`nPress any key to return to the main menu..."
