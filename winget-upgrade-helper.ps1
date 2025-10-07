@@ -77,27 +77,41 @@ function Parse-WingetTextOutput {
     Write-Debug "=== Parsing winget output ==="
     
     $lines = $output -split "`n" | Where-Object { 
-        -not [string]::IsNullOrWhiteSpace($_) -and 
-        -not $_.Trim().StartsWith('---') -and
-        -not $_.Trim().StartsWith('Name') -and
-        -not $_.Contains('up to date') -and
-        -not $_.Contains('No installed package found') -and
-        -not $_.Contains('No updates available') -and
-        -not $_.Contains('package(s) have version numbers that cannot be determined') -and
-        -not $_.Contains('The source requires the current machine')  # Skip source agreement messages
+        $line = $_.Trim()
+        -not [string]::IsNullOrWhiteSpace($line) -and 
+        -not $line.StartsWith('---') -and
+        -not $line.StartsWith('Name') -and
+        -not $line.StartsWith('\') -and
+        -not $line.StartsWith('|') -and
+        -not $line.Contains('up to date') -and
+        -not $line.Contains('No installed package found') -and
+        -not $line.Contains('No updates available') -and
+        -not $line.Contains('package(s) have version numbers that cannot be determined') -and
+        -not $line.Contains('The source requires the current machine') -and
+        -not $line.Contains('upgrades available') -and
+        -not $line.Contains('The following packages have an upgrade available, but require explicit targeting for upgrade:')
     }
     
     $updates = @()
     
+    # Process each line and extract package info if it matches the expected format
     foreach ($line in $lines) {
         $line = $line.Trim()
         if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
             continue
         }
         
-        # Just store the raw line and add a placeholder for selection
+        # Skip lines that don't look like package entries
+        if (-not ($line -match '^[^\s]+(\s+[^\s]+){2,}')) {
+            Write-Debug "Skipping non-package line: $line"
+            continue
+        }
+        
+        # Clean up the line by normalizing whitespace
+        $cleanLine = $line -replace '\s+', ' ' -replace '^\s+|\s+$', ''
+        
         $updates += [PSCustomObject]@{
-            RawLine = $line
+            RawLine = $cleanLine
             Selected = $false
         }
     }
@@ -192,9 +206,31 @@ function Select-PackagesInteractive {
                 $prefix = if ($i -eq $cursorPos) { "-> " } else { "   " }
                 $selected = if ($package.Selected) { "[X] " } else { "[ ] " }
                 
-                # Display the raw line as-is
+                # Display the line with proper alignment
+                $displayLine = $package.RawLine
+                
+                # If the line looks like a package entry, align the columns
+                if ($displayLine -match '^([^\s]+(\s+[^\s]+){2,})$') {
+                    # Split into columns and re-join with consistent spacing
+                    $parts = $displayLine -split '\s+', 5
+                    if ($parts.Count -ge 4) {
+                        $name = $parts[0]
+                        $id = $parts[1]
+                        $version = $parts[2]
+                        $available = $parts[3]
+                        $source = if ($parts.Count -gt 4) { $parts[4] } else { '' }
+                        
+                        $displayLine = "{0,-40} {1,-30} {2,-15} {3,-15} {4}" -f \
+                            ($name -replace '(.{37}).+', '$1...'),
+                            ($id -replace '(.{27}).+', '$1...'),
+                            $version,
+                            $available,
+                            $source
+                    }
+                }
+                
                 Write-Host -NoNewline $prefix$selected
-                Write-Host $package.RawLine
+                Write-Host $displayLine
             }
             
             # Show page info
