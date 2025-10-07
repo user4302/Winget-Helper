@@ -76,42 +76,52 @@ function Parse-WingetTextOutput {
     
     Write-Debug "=== Parsing winget output ==="
     
-    $lines = $output -split "`n" | Where-Object { 
-        $line = $_.Trim()
-        -not [string]::IsNullOrWhiteSpace($line) -and 
-        -not $line.StartsWith('---') -and
-        -not $line.StartsWith('Name') -and
-        -not $line.StartsWith('\') -and
-        -not $line.StartsWith('|') -and
-        -not $line.Contains('up to date') -and
-        -not $line.Contains('No installed package found') -and
-        -not $line.Contains('No updates available') -and
-        -not $line.Contains('package(s) have version numbers that cannot be determined') -and
-        -not $line.Contains('The source requires the current machine') -and
-        -not $line.Contains('upgrades available') -and
-        -not $line.Contains('The following packages have an upgrade available, but require explicit targeting for upgrade:')
+    $lines = @()
+    $skipRemaining = $false
+    
+    foreach ($line in ($output -split "`n")) {
+        $trimmed = $line.Trim()
+        
+        # Skip empty lines and progress indicators
+        if ([string]::IsNullOrWhiteSpace($trimmed) -or 
+            $trimmed -match '^[\\/|\-\s]+$' -or
+            $trimmed.StartsWith('---') -or
+            $trimmed.StartsWith('Name') -or
+            $trimmed.StartsWith('\\') -or
+            $trimmed.StartsWith('|') -or
+            $trimmed.StartsWith('/')) {
+            continue
+        }
+        
+        # Skip messages and set flag to skip remaining lines
+        if ($trimmed -match 'up to date|No installed package found|No updates available|package\(s\) have version numbers that cannot be determined|The source requires the current machine|upgrades available|The following packages have an upgrade available, but require explicit targeting for upgrade') {
+            $skipRemaining = $true
+            continue
+        }
+        
+        # Skip all lines after the explicit targeting message
+        if ($skipRemaining) {
+            continue
+        }
+        
+        # Only add lines that look like package entries (at least 3 parts when split by whitespace)
+        $parts = $trimmed -split '\s+', 4
+        if ($parts.Count -ge 3) {
+            $lines += $line
+        }
     }
     
     $updates = @()
     
-    # Process each line and extract package info if it matches the expected format
     foreach ($line in $lines) {
         $line = $line.Trim()
         if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
             continue
         }
         
-        # Skip lines that don't look like package entries
-        if (-not ($line -match '^[^\s]+(\s+[^\s]+){2,}')) {
-            Write-Debug "Skipping non-package line: $line"
-            continue
-        }
-        
-        # Clean up the line by normalizing whitespace
-        $cleanLine = $line -replace '\s+', ' ' -replace '^\s+|\s+$', ''
-        
+        # Just store the raw line and add a placeholder for selection
         $updates += [PSCustomObject]@{
-            RawLine = $cleanLine
+            RawLine = $line
             Selected = $false
         }
     }
@@ -206,31 +216,9 @@ function Select-PackagesInteractive {
                 $prefix = if ($i -eq $cursorPos) { "-> " } else { "   " }
                 $selected = if ($package.Selected) { "[X] " } else { "[ ] " }
                 
-                # Display the line with proper alignment
-                $displayLine = $package.RawLine
-                
-                # If the line looks like a package entry, align the columns
-                if ($displayLine -match '^([^\s]+(\s+[^\s]+){2,})$') {
-                    # Split into columns and re-join with consistent spacing
-                    $parts = $displayLine -split '\s+', 5
-                    if ($parts.Count -ge 4) {
-                        $name = $parts[0]
-                        $id = $parts[1]
-                        $version = $parts[2]
-                        $available = $parts[3]
-                        $source = if ($parts.Count -gt 4) { $parts[4] } else { '' }
-                        
-                        $displayLine = "{0,-40} {1,-30} {2,-15} {3,-15} {4}" -f \
-                            ($name -replace '(.{37}).+', '$1...'),
-                            ($id -replace '(.{27}).+', '$1...'),
-                            $version,
-                            $available,
-                            $source
-                    }
-                }
-                
+                # Display the raw line as-is
                 Write-Host -NoNewline $prefix$selected
-                Write-Host $displayLine
+                Write-Host $package.RawLine
             }
             
             # Show page info
