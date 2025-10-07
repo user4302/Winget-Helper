@@ -97,9 +97,8 @@ function Parse-WingetTextOutput {
         
         Write-Debug "Processing line: $line"
         
-        # Try to match different winget output formats
-        if ($line -match '^(.+?)\s+([^\s]+\.[^\s.]+(?:\.[^\s.]+)*)\s+([\d.]+)\s+([\d.]+|winget)(?:\s+([^\s]+))?') {
-            # Format: Name ID Version Available [Source]
+        # Format 1: Name ID Version Available [Source]
+        if ($line -match '^(.+?)\s+([a-zA-Z0-9.]+(?:\.[a-zA-Z0-9]+)*)\s+([\d.]+(?:\.[\d]+)*)\s+([\d.]+(?:\.[\d]+)*|Unknown|winget)(?:\s+([^\s]+))?') {
             $name = $matches[1].Trim()
             $id = $matches[2]
             $version = $matches[3]
@@ -122,13 +121,43 @@ function Parse-WingetTextOutput {
             }
             continue
         }
-        elseif ($line -match '^([^\s]+(?:\s+[^\s]+)*?)\s+([^\s]+)\s+([\d.]+)(?:\s+([\d.]+|winget)(?:\s+([^\s]+))?)?') {
-            # More flexible format that handles names with spaces
+        # Format 2: Name (Version) -> Available
+        elseif ($line -match '^(.+?)\s+\(([\d.]+(?:\.[\d]+)*)(?:\s*->\s*([\d.]+(?:\.[\d]+)*|Unknown))?\)') {
             $name = $matches[1].Trim()
-            $id = $matches[2]
-            $version = $matches[3]
-            $available = if ($matches[4]) { $matches[4] } else { 'Unknown' }
-            $source = if ($matches[5]) { $matches[5] } else { 'winget' }
+            $version = $matches[2]
+            $available = if ($matches[3]) { $matches[3] } else { 'Unknown' }
+            
+            # Try to extract ID if present in the line
+            $id = if ($line -match '\b([a-zA-Z0-9]+\.[a-zA-Z0-9.]+)\b') { 
+                $matches[1] 
+            } else { 
+                # Create a simple ID from the name if not found
+                ($name -replace '[^a-zA-Z0-9]', '.').Trim('.')
+            }
+            
+            $updates += [PSCustomObject]@{
+                Name = $name
+                Id = $id
+                Version = $version
+                Available = $available
+                Source = 'winget'
+                Selected = $false
+            }
+            continue
+        }
+        # Format 3: Name Version [Available] [Source]
+        elseif ($line -match '^([^\s]+(?:\s+[^\s]+)*?)\s+([\d.]+(?:\.[\d]+)*)(?:\s+([\d.]+(?:\.[\d]+)*|Unknown|winget)(?:\s+([^\s]+))?)?') {
+            $name = $matches[1].Trim()
+            $version = $matches[2]
+            $available = if ($matches[3]) { $matches[3] } else { 'Unknown' }
+            $source = if ($matches[4]) { $matches[4] } else { 'winget' }
+            
+            # Try to extract ID if present
+            $id = if ($line -match '\b([a-zA-Z0-9]+\.[a-zA-Z0-9.]+)\b') { 
+                $matches[1] 
+            } else { 
+                ($name -replace '[^a-zA-Z0-9]', '.').Trim('.')
+            }
             
             # Clean up the available version
             if ($available -eq 'winget') {
