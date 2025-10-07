@@ -32,17 +32,40 @@ function Get-AvailableUpdates {
     Write-Host "`n=== Loading available updates... Please wait... ===" -ForegroundColor Yellow
     
     try {
-        # Get updates in text format
-        $output = & $wingetPath list --upgrade-available --include-unknown --accept-source-agreements 2>&1
+        # First, try with the list command
+        Write-Host "Running: winget list --upgrade-available --include-unknown --accept-source-agreements" -ForegroundColor Gray
+        $output = & $wingetPath list --upgrade-available --include-unknown --accept-source-agreements 2>&1 | Out-String
         
-        # Check if there was an error
-        if ($LASTEXITCODE -ne 0) {
-            throw "Winget command failed with exit code $LASTEXITCODE"
+        # Debug: Show raw output
+        Write-Debug "=== Raw Winget Output ==="
+        Write-Debug $output
+        Write-Debug "=== End Raw Output ==="
+        
+        # If no output or error, try with the upgrade command as fallback
+        if ([string]::IsNullOrWhiteSpace($output) -or $output -match 'No installed package found' -or $output -match 'No updates available') {
+            Write-Host "No updates found with 'list' command, trying 'upgrade' command..." -ForegroundColor Yellow
+            $output = & $wingetPath upgrade --include-unknown --accept-source-agreements 2>&1 | Out-String
+            
+            Write-Debug "=== Raw Winget Upgrade Output ==="
+            Write-Debug $output
+            Write-Debug "=== End Raw Output ==="
         }
         
-        return Parse-WingetTextOutput $output
+        # Check if we have any output to parse
+        if ([string]::IsNullOrWhiteSpace($output)) {
+            Write-Host "No output received from winget commands." -ForegroundColor Yellow
+            return @()
+        }
+        
+        $parsed = Parse-WingetTextOutput $output
+        Write-Host "Found $($parsed.Count) available updates." -ForegroundColor Green
+        return $parsed
+        
     } catch {
         Write-Host "Error retrieving updates: $_" -ForegroundColor Red
+        if ($output) {
+            Write-Host "Command output was: $output" -ForegroundColor Yellow
+        }
         return @()
     }
 }
@@ -51,6 +74,8 @@ function Get-AvailableUpdates {
 function Parse-WingetTextOutput {
     param([string]$output)
     
+    Write-Debug "=== Parsing winget output ==="
+    
     $lines = $output -split "`n" | Where-Object { 
         -not [string]::IsNullOrWhiteSpace($_) -and 
         -not $_.Trim().StartsWith('---') -and
@@ -58,7 +83,8 @@ function Parse-WingetTextOutput {
         -not $_.Contains('up to date') -and
         -not $_.Contains('No installed package found') -and
         -not $_.Contains('No updates available') -and
-        -not $_.Contains('package(s) have version numbers that cannot be determined')
+        -not $_.Contains('package(s) have version numbers that cannot be determined') -and
+        -not $_.Contains('The source requires the current machine')  # Skip source agreement messages
     }
     
     $updates = @()
@@ -69,52 +95,62 @@ function Parse-WingetTextOutput {
             continue
         }
         
-        # Split on 2 or more spaces to handle the columns
-        $parts = $line -split '\s{2,}'
+        Write-Debug "Processing line: $line"
         
-        # Skip if we don't have enough parts
-        if ($parts.Count -lt 3) { continue }
-        
-        # The format is: Name Id Version Available Source
-        # But the name might contain spaces, so we need to be careful
-        
-        # The ID is usually the last part before the version
-        # Find the first part that looks like a version number
-        $versionIndex = -1
-        for ($i = 0; $i -lt $parts.Count; $i++) {
-            if ($parts[$i] -match '^\d+\.\d+(\.\d+.*)?$') {
-                $versionIndex = $i
-                break
+        # Try to match different winget output formats
+        if ($line -match '^(.+?)\s+([^\s]+\.[^\s.]+(?:\.[^\s.]+)*)\s+([\d.]+)\s+([\d.]+|winget)(?:\s+([^\s]+))?') {
+            # Format: Name ID Version Available [Source]
+            $name = $matches[1].Trim()
+            $id = $matches[2]
+            $version = $matches[3]
+            $available = $matches[4]
+            $source = if ($matches[5]) { $matches[5] } else { 'winget' }
+            
+            # Clean up the available version
+            if ($available -eq 'winget') {
+                $available = 'Unknown'
+                $source = 'winget'
             }
+            
+            $updates += [PSCustomObject]@{
+                Name = $name
+                Id = $id
+                Version = $version
+                Available = $available
+                Source = $source
+                Selected = $false
+            }
+            continue
         }
-        
-        if ($versionIndex -eq -1) {
-            Write-Debug "Could not find version in line: $line"
+        elseif ($line -match '^([^\s]+(?:\s+[^\s]+)*?)\s+([^\s]+)\s+([\d.]+)(?:\s+([\d.]+|winget)(?:\s+([^\s]+))?)?') {
+            # More flexible format that handles names with spaces
+            $name = $matches[1].Trim()
+            $id = $matches[2]
+            $version = $matches[3]
+            $available = if ($matches[4]) { $matches[4] } else { 'Unknown' }
+            $source = if ($matches[5]) { $matches[5] } else { 'winget' }
+            
+            # Clean up the available version
+            if ($available -eq 'winget') {
+                $available = 'Unknown'
+                $source = 'winget'
+            }
+            
+            $updates += [PSCustomObject]@{
+                Name = $name
+                Id = $id
+                Version = $version
+                Available = $available
+                Source = $source
+                Selected = $false
+            }
             continue
         }
         
-        $name = ($parts[0..($versionIndex-2)] -join ' ').Trim()
-        $id = $parts[$versionIndex-1]
-        $version = $parts[$versionIndex]
-        $available = $parts[$versionIndex+1]
-        $source = if ($parts.Count -gt $versionIndex + 2) { $parts[-1] } else { 'winget' }
-        
-        # Clean up the available version (remove source if it's included)
-        if ($available -eq 'winget') {
-            $available = 'Unknown'
-            $source = 'winget'
-        }
-        
-        $updates += [PSCustomObject]@{
-            Name = $name
-            Id = $id
-            Version = $version
-            Available = $available
-            Source = $source
-            Selected = $false
-        }
+        Write-Debug "Could not parse line: $line"
     }
     
+    Write-Debug "Found $($updates.Count) updates"
     return $updates
 }
 
@@ -238,90 +274,94 @@ function Select-PackagesInteractive {
     $selectionMade = $false
     
     # Get console window height to handle paging
-    $windowHeight = $Host.UI.RawUI.WindowSize.Height - 6  # Leave room for header and prompt
     $pageStart = 0
-    
-    # Hide cursor during selection
+    $selectionMade = $false
+    $windowHeight = [Math]::Min(10, [Console]::WindowHeight - 5)
     $originalCursorVisible = [Console]::CursorVisible
-    [Console]::CursorVisible = $false
     
     try {
+        [Console]::CursorVisible = $false
+        
         while (-not $selectionMade) {
-            # Calculate visible range
-            $pageEnd = [Math]::Min($pageStart + $windowHeight, $Packages.Count)
-            
-            # Clear console and show header
-            [Console]::SetCursorPosition(0, 0)
+            # Clear the screen and show header
+            Clear-Host
             Write-Host "=== Select Packages to Upgrade ===" -ForegroundColor Cyan
             Write-Host "Use Up/Down/PageUp/PageDown to navigate, Space to select, Enter to confirm, Q to quit"
-            Write-Host ("-" * 80)
+            Write-Host ("-" * 80) -ForegroundColor DarkGray
             
-            # Display visible page of packages
-            for ($i = $pageStart; $i -lt $pageEnd; $i++) {
+            # Display packages for current page
+            $endIndex = [Math]::Min($pageStart + $windowHeight - 1, $Packages.Count - 1)
+            
+            for ($i = $pageStart; $i -le $endIndex; $i++) {
                 $pkg = $Packages[$i]
                 $prefix = if ($i -eq $cursorPos) { "->" } else { "  " }
-                $status = if ($pkg.Selected) { "[X]" } else { "[ ]" }
-                $nameDisplay = $pkg.Name
-                if ($nameDisplay.Length -gt 35) {
-                    $nameDisplay = $nameDisplay.Substring(0, 35) + "..."
+                $selection = if ($pkg.Selected) { "[X]" } else { "[ ]" }
+                $versionInfo = "$($pkg.Version) -> $($pkg.Available)"
+                $displayText = "$prefix $selection $($pkg.Name) ($versionInfo)"
+                
+                # Truncate if too long
+                if ($displayText.Length -gt [Console]::WindowWidth - 5) {
+                    $displayText = $displayText.Substring(0, [Console]::WindowWidth - 8) + "..."
                 }
                 
-                # Build the output line
-                $line = "$prefix $($status.PadRight(3)) $($nameDisplay.PadRight(40).Substring(0, [Math]::Min(40, $nameDisplay.Length)))"
-                $line += " $($pkg.Version.PadRight(15)) $($pkg.Available.PadRight(15))"
-                
-                # Clear the line before writing to prevent ghosting
-                [Console]::Write("`r" + (" " * $Host.UI.RawUI.WindowSize.Width) + "`r")
-                Write-Host $line
+                Write-Host $displayText
             }
             
             # Display page info if there are multiple pages
             if ($Packages.Count -gt $windowHeight) {
-                $currentPage = [Math]::Floor($cursorPos / $windowHeight) + 1
+                $currentPage = [Math]::Floor($pageStart / $windowHeight) + 1
                 $totalPages = [Math]::Ceiling($Packages.Count / $windowHeight)
                 Write-Host ("`nPage {0} of {1}" -f $currentPage, $totalPages)
             }
+            
+            # Display instructions
+            Write-Host "`n[Space] Toggle  [Enter] Confirm  [Q] Quit" -ForegroundColor DarkGray
         
             # Get user input
-            $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-            
-            switch ($key.VirtualKeyCode) {
-                38 { # Up arrow
-                    $cursorPos = [Math]::Max(0, $cursorPos - 1)
-                    if ($cursorPos -lt $pageStart) {
-                        $pageStart = [Math]::Max(0, $pageStart - 1)
+            try {
+                $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+                
+                switch ($key.VirtualKeyCode) {
+                    38 { # Up arrow
+                        $cursorPos = [Math]::Max(0, $cursorPos - 1)
+                        if ($cursorPos -lt $pageStart) {
+                            $pageStart = [Math]::Max(0, $pageStart - 1)
+                        }
+                    }
+                    40 { # Down arrow
+                        $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + 1)
+                        if ($cursorPos -ge $pageStart + $windowHeight) {
+                            $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + 1)
+                        }
+                    }
+                    33 { # Page up
+                        $cursorPos = [Math]::Max(0, $cursorPos - $windowHeight)
+                        $pageStart = [Math]::Max(0, $pageStart - $windowHeight)
+                    }
+                    34 { # Page down
+                        $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + $windowHeight)
+                        $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + $windowHeight)
+                    }
+                    32 { # Space - toggle selection
+                        $Packages[$cursorPos].Selected = -not $Packages[$cursorPos].Selected
+                    }
+                    13 { # Enter - confirm selection
+                        $selectionMade = $true
+                    }
+                    81 { # Q - quit
+                        return $null
                     }
                 }
-                40 { # Down arrow
-                    $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + 1)
-                    if ($cursorPos -ge $pageStart + $windowHeight) {
-                        $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + 1)
-                    }
+                
+                # Adjust page start if cursor is outside current page
+                if ($cursorPos -lt $pageStart) {
+                    $pageStart = $cursorPos
+                } elseif ($cursorPos -ge $pageStart + $windowHeight) {
+                    $pageStart = [Math]::Max(0, $cursorPos - $windowHeight + 1)
                 }
-                33 { # Page up
-                    $cursorPos = [Math]::Max(0, $cursorPos - $windowHeight)
-                    $pageStart = [Math]::Max(0, $pageStart - $windowHeight)
-                }
-                34 { # Page down
-                    $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + $windowHeight)
-                    $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + $windowHeight)
-                }
-                32 { # Space - toggle selection
-                    $Packages[$cursorPos].Selected = -not $Packages[$cursorPos].Selected
-                }
-                13 { # Enter - confirm selection
-                    $selectionMade = $true
-                }
-                81 { # Q - quit
-                    return $null
-                }
-            }
-            
-            # Adjust page start if cursor is outside current page
-            if ($cursorPos -lt $pageStart) {
-                $pageStart = $cursorPos
-            } elseif ($cursorPos -ge $pageStart + $windowHeight) {
-                $pageStart = [Math]::Max(0, $cursorPos - $windowHeight + 1)
+            } catch {
+                # Ignore any key reading errors and continue
+                Start-Sleep -Milliseconds 100
             }
         }
     }
@@ -330,7 +370,13 @@ function Select-PackagesInteractive {
         [Console]::CursorVisible = $originalCursorVisible
     }
     
-    return $Packages | Where-Object { $_.Selected }
+    $selected = $Packages | Where-Object { $_.Selected }
+    if ($selected.Count -eq 0) {
+        Write-Host "No packages selected." -ForegroundColor Yellow
+        return $null
+    }
+    
+    return $selected
 }
 
 # Check if winget is available
