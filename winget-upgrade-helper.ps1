@@ -4,6 +4,40 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
+# Check and install Microsoft.WinGet.Client module if not present
+$wingetModuleName = "Microsoft.WinGet.Client"
+if (-not (Get-Module -ListAvailable -Name $wingetModuleName)) {
+    Write-Host "Microsoft.WinGet.Client module not found. Attempting to install..." -ForegroundColor Yellow
+    try {
+        # Install from PowerShell Gallery
+        Install-Module -Name $wingetModuleName -Force -AllowClobber -Scope CurrentUser -ErrorAction Stop
+        Write-Host "Successfully installed Microsoft.WinGet.Client module" -ForegroundColor Green
+    }
+    catch {
+        Write-Host "Failed to install Microsoft.WinGet.Client module. Some features may be limited." -ForegroundColor Yellow
+        Write-Host "You can install it manually with: Install-Module -Name $wingetModuleName -Force -AllowClobber -Scope CurrentUser" -ForegroundColor Yellow
+    }
+}
+
+# Try to use Microsoft.WinGet.Client module if available
+$useWinGetModule = $false
+$wingetModuleName = "Microsoft.WinGet.Client"
+if (Get-Module -ListAvailable -Name $wingetModuleName) {
+    try {
+        Import-Module $wingetModuleName -ErrorAction Stop
+        $useWinGetModule = $true
+        Write-Debug "Successfully loaded Microsoft.WinGet.Client module"
+    }
+    catch {
+        $useWinGetModule = $false
+        Write-Debug "Failed to load Microsoft.WinGet.Client module: $_"
+    }
+}
+
+if (-not $useWinGetModule) {
+    Write-Debug "Falling back to direct winget.exe usage"
+}
+
 # Winget path and availability check
 $wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
 
@@ -20,7 +54,8 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Winget command failed"
     }
-} catch {
+}
+catch {
     Write-Host "Error: winget is not working properly. Please make sure it's correctly installed." -ForegroundColor Red
     Write-Host "Try running 'winget --version' in a new PowerShell window to check for issues." -ForegroundColor Yellow
     exit 1
@@ -28,38 +63,155 @@ try {
 
 # Function to get available updates as objects
 function Get-AvailableUpdates {
+    [CmdletBinding()]
+    param()
+    
     # Show loading message
     Write-Host "`n=== Loading available updates... Please wait... ===" -ForegroundColor Yellow
     
     try {
-        # First, try with the list command
-        Write-Host "Running: winget list --upgrade-available --include-unknown --accept-source-agreements" -ForegroundColor Gray
-        $output = & $wingetPath list --upgrade-available --include-unknown --accept-source-agreements 2>&1 | Out-String
+        Write-Host "Using direct winget command..." -ForegroundColor Cyan
+        
+        # First, try with JSON output if available (winget 1.2+)
+        try {
+            $output = & $wingetPath upgrade --include-unknown --accept-source-agreements --output json 2>$null
+            
+            if ($output -and $output[0] -eq '[') {
+                $updatesJson = $output | ConvertFrom-Json
+                $updates = @()
+                
+                foreach ($pkg in $updatesJson) {
+                    $updates += [PSCustomObject]@{
+                        Name      = $pkg.Name
+                        Id        = $pkg.Id
+                        Version   = $pkg.InstalledVersion
+                        Available = $pkg.AvailableVersion
+                        Source    = $pkg.Source
+                        Selected  = $false
+                        RawLine   = "$($pkg.Name) $($pkg.Id) $($pkg.InstalledVersion) $($pkg.AvailableVersion) $($pkg.Source)"
+                    }
+                }
+                
+                if ($updates.Count -gt 0) {
+                    Write-Host "Found $($updates.Count) available updates using JSON output." -ForegroundColor Green
+                    return $updates
+                }
+            }
+        } catch {
+            Write-Debug "JSON output not available, falling back to text parsing"
+        }
+        
+        # Fall back to text parsing if JSON output isn't available
+        Write-Host "Running: winget upgrade --include-unknown --accept-source-agreements" -ForegroundColor Gray
+        $output = & $wingetPath upgrade --include-unknown --accept-source-agreements 2>&1 | Out-String
         
         # Debug: Show raw output
-        Write-Debug "=== Raw Winget Output ==="
+        Write-Debug "=== Raw Winget Upgrade Output ==="
         Write-Debug $output
         Write-Debug "=== End Raw Output ==="
         
-        # If no output or error, try with the upgrade command as fallback
-        if ([string]::IsNullOrWhiteSpace($output) -or $output -match 'No installed package found' -or $output -match 'No updates available') {
-            Write-Host "No updates found with 'list' command, trying 'upgrade' command..." -ForegroundColor Yellow
-            $output = & $wingetPath upgrade --include-unknown --accept-source-agreements 2>&1 | Out-String
+        # Parse the output
+        $updates = @()
+        $startParsing = $false
+        
+        foreach ($line in ($output -split "`r?`n")) {
+            $trimmed = $line.Trim()
             
-            Write-Debug "=== Raw Winget Upgrade Output ==="
-            Write-Debug $output
-            Write-Debug "=== End Raw Output ==="
+            # Skip empty lines and headers
+            if (-not $trimmed -or $trimmed -match '^-+$') {
+                continue
+            }
+            
+            # Look for the header line to start parsing
+            if ($trimmed -match 'Name\s+Id\s+Version\s+Available\s+Source') {
+                $startParsing = $true
+                continue
+            }
+            
+            if ($startParsing) {
+                # Split the line into parts, handling spaces in package names
+                $parts = $trimmed -split '\s{2,}'
+                
+                if ($parts.Count -ge 5) {
+                    # Reconstruct the name from all parts except the last 4 (ID, Version, Available, Source)
+                    $name = $parts[0..($parts.Count-5)] -join ' '
+                    $id = $parts[$parts.Count-4]
+                    $version = $parts[$parts.Count-3]
+                    $available = $parts[$parts.Count-2]
+                    $source = $parts[$parts.Count-1]
+                    
+                    $updates += [PSCustomObject]@{
+                        Name      = $name.Trim()
+                        Id        = $id.Trim()
+                        Version   = $version.Trim()
+                        Available = $available.Trim()
+                        Source    = $source.Trim()
+                        Selected  = $false
+                        RawLine   = $trimmed
+                    }
+                }
+            }
         }
         
-        # Check if we have any output to parse
-        if ([string]::IsNullOrWhiteSpace($output)) {
-            Write-Host "No output received from winget commands." -ForegroundColor Yellow
-            return @()
+        # If no updates found, try alternative methods
+        if ($updates.Count -eq 0) {
+            Write-Host "No updates found with standard command, trying alternative method..." -ForegroundColor Yellow
+            $output = & $wingetPath list --upgrade-available --include-unknown --accept-source-agreements 2>&1 | Out-String
+            
+            # Parse the output again
+            $startParsing = $false
+            
+            foreach ($line in ($output -split "`r?`n")) {
+                $trimmed = $line.Trim()
+                
+                if (-not $trimmed -or $trimmed -match '^-+$') {
+                    continue
+                }
+                
+                if ($trimmed -match 'Name\s+Id\s+Version\s+Available\s+Source') {
+                    $startParsing = $true
+                    continue
+                }
+                
+                if ($startParsing) {
+                    $parts = $trimmed -split '\s{2,}'
+                    
+                    if ($parts.Count -ge 5) {
+                        $name = $parts[0..($parts.Count-5)] -join ' '
+                        $id = $parts[$parts.Count-4]
+                        $version = $parts[$parts.Count-3]
+                        $available = $parts[$parts.Count-2]
+                        $source = $parts[$parts.Count-1]
+                        
+                        $updates += [PSCustomObject]@{
+                            Name      = $name.Trim()
+                            Id        = $id.Trim()
+                            Version   = $version.Trim()
+                            Available = $available.Trim()
+                            Source    = $source.Trim()
+                            Selected  = $false
+                            RawLine   = $trimmed
+                        }
+                    }
+                }
+            }
         }
         
-        $parsed = Parse-WingetTextOutput $output
-        Write-Host "Found $($parsed.Count) available updates." -ForegroundColor Green
-        return $parsed
+        # If still no updates, check if there are any installed packages
+        if ($updates.Count -eq 0) {
+            Write-Host "No updates found. Checking for installed packages..." -ForegroundColor Yellow
+            $installed = & $wingetPath list --accept-source-agreements 2>&1 | Out-String
+            
+            if (-not [string]::IsNullOrWhiteSpace($installed) -and $installed -notmatch 'No installed package found') {
+                Write-Host "Found installed packages but no updates available." -ForegroundColor Green
+            } else {
+                Write-Host "No installed packages found or unable to determine updates." -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host "Found $($updates.Count) available updates." -ForegroundColor Green
+        }
+        
+        return $updates
         
     } catch {
         Write-Host "Error retrieving updates: $_" -ForegroundColor Red
@@ -70,59 +222,119 @@ function Get-AvailableUpdates {
     }
 }
 
-# Helper function to parse text output
+# Helper function to parse winget text output into structured objects
 function Parse-WingetTextOutput {
     param([string]$output)
     
     Write-Debug "=== Parsing winget output ==="
+    Write-Debug $output
     
-    $lines = @()
-    $skipRemaining = $false
+    $updates = @()
+    $inUpdatesSection = $false
+    $headerSkipped = $false
     
-    foreach ($line in ($output -split "`n")) {
+    foreach ($line in ($output -split "`r?`n")) {
         $trimmed = $line.Trim()
         
         # Skip empty lines and progress indicators
         if ([string]::IsNullOrWhiteSpace($trimmed) -or 
             $trimmed -match '^[\\/|\-\s]+$' -or
-            $trimmed.StartsWith('---') -or
-            $trimmed.StartsWith('Name') -or
             $trimmed.StartsWith('\\') -or
             $trimmed.StartsWith('|') -or
             $trimmed.StartsWith('/')) {
             continue
         }
         
-        # Skip messages and set flag to skip remaining lines
-        if ($trimmed -match 'up to date|No installed package found|No updates available|package\(s\) have version numbers that cannot be determined|The source requires the current machine|upgrades available|The following packages have an upgrade available, but require explicit targeting for upgrade') {
-            $skipRemaining = $true
+        # Check if we've reached the updates section
+        if ($trimmed -match '^Name\s+Id\s+Version\s+Available\s+Source') {
+            $inUpdatesSection = $true
+            $headerSkipped = $true
             continue
         }
         
-        # Skip all lines after the explicit targeting message
-        if ($skipRemaining) {
+        # Skip the separator line
+        if ($trimmed -match '^-+$') {
             continue
         }
         
-        # Only add lines that look like package entries (at least 3 parts when split by whitespace)
-        $parts = $trimmed -split '\s+', 4
-        if ($parts.Count -ge 3) {
-            $lines += $line
+        # If we're in the updates section, parse the package line
+        if ($inUpdatesSection) {
+            # Skip any lines that don't look like package entries
+            if ($trimmed -notmatch '\S+\s+\S+\s+\S+\s+\S+\s+\S+') {
+                continue
+            }
+            
+            # Split the line into parts, handling spaces in package names
+            $parts = $trimmed -split '\s+', 5 | Where-Object { $_ -ne '' }
+            
+            if ($parts.Count -ge 5) {
+                # Reconstruct the name from all parts except the last 4 (ID, Version, Available, Source)
+                $name = $parts[0..($parts.Count - 5)] -join ' '
+                $id = $parts[$parts.Count - 4]
+                $version = $parts[$parts.Count - 3]
+                $available = $parts[$parts.Count - 2]
+                $source = $parts[$parts.Count - 1]
+                
+                $updates += [PSCustomObject]@{
+                    Name      = $name.Trim()
+                    Id        = $id.Trim()
+                    Version   = $version.Trim()
+                    Available = $available.Trim()
+                    Source    = $source.Trim()
+                    Selected  = $false
+                    RawLine   = $trimmed
+                }
+            }
+        }
+        # Check for end of updates section
+        if ($inUpdatesSection -and $trimmed -match '^\d+ upgrades? available') {
+            $inUpdatesSection = $false
+            continue
+        }
+        
+        # Check for packages that require explicit targeting
+        if ($trimmed -match 'The following packages have an upgrade available, but require explicit targeting for upgrade') {
+            $inUpdatesSection = $false
+            continue
         }
     }
     
-    $updates = @()
-    
-    foreach ($line in $lines) {
-        $line = $line.Trim()
-        if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
-            continue
-        }
-        
-        # Just store the raw line and add a placeholder for selection
-        $updates += [PSCustomObject]@{
-            RawLine = $line
-            Selected = $false
+    # If we didn't find any updates using the header-based parsing, try a more permissive approach
+    if ($updates.Count -eq 0) {
+        foreach ($line in ($output -split "`r?`n")) {
+            $trimmed = $line.Trim()
+            
+            # Skip lines that don't look like package entries
+            if ($trimmed -notmatch '\S+\s+\S+\s+\S+\s+\S+\s+\S+') {
+                continue
+            }
+            
+            # Skip header lines
+            if ($trimmed -match '^Name\s+Id\s+Version' -or $trimmed -match '^-+$') {
+                continue
+            }
+            
+            # Split the line into parts, handling spaces in package names
+            $parts = $trimmed -split '\s+', 5 | Where-Object { $_ -ne '' }
+            
+            if ($parts.Count -ge 5) {
+                # Reconstruct the name from all parts except the last 4 (ID, Version, Available, Source)
+                $name = $parts[0..($parts.Count - 5)] -join ' '
+                $id = $parts[$parts.Count - 4]
+                $version = $parts[$parts.Count - 3]
+                $available = $parts[$parts.Count - 2]
+                $source = $parts[$parts.Count - 1]
+                
+                $updates += [PSCustomObject]@{
+                    Name      = $name.Trim()
+                    Id        = $id.Trim()
+                    Version   = $version.Trim()
+                    Available = $available.Trim()
+                    Source    = $source.Trim()
+                    Selected  = $false
+                    RawLine   = $trimmed
+                }
+            }
         }
     }
     
@@ -133,7 +345,7 @@ function Parse-WingetTextOutput {
 # Function to install specific packages
 function Install-SelectedPackages {
     param(
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [array]$Packages
     )
     
@@ -173,10 +385,12 @@ function Install-SelectedPackages {
             
             if ($process.ExitCode -eq 0) {
                 Write-Host "Successfully upgraded $packageId" -ForegroundColor Green
-            } else {
+            }
+            else {
                 Write-Host "Failed to upgrade $packageId. Exit code: $($process.ExitCode)" -ForegroundColor Red
             }
-        } catch {
+        }
+        catch {
             Write-Host "Error upgrading package: $_" -ForegroundColor Red
         }
     }
@@ -185,7 +399,7 @@ function Install-SelectedPackages {
 # Function for interactive package selection
 function Select-PackagesInteractive {
     param(
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [array]$Packages
     )
     
@@ -232,7 +446,8 @@ function Select-PackagesInteractive {
             $key = $null
             try {
                 $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-            } catch {
+            }
+            catch {
                 # Ignore errors during key read to prevent freezing
                 Start-Sleep -Milliseconds 100
                 continue
@@ -240,35 +455,42 @@ function Select-PackagesInteractive {
             
             # Process key press
             switch ($key.VirtualKeyCode) {
-                38 { # Up arrow
+                38 {
+                    # Up arrow
                     $cursorPos = [Math]::Max(0, $cursorPos - 1)
                     # Adjust page if needed
                     if ($cursorPos -lt $pageStart) {
                         $pageStart = [Math]::Max(0, $pageStart - 1)
                     }
                 }
-                40 { # Down arrow
+                40 {
+                    # Down arrow
                     $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + 1)
                     # Adjust page if needed
                     if ($cursorPos -ge $pageStart + $windowHeight) {
                         $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + 1)
                     }
                 }
-                33 { # Page Up
+                33 {
+                    # Page Up
                     $cursorPos = [Math]::Max(0, $cursorPos - $windowHeight)
                     $pageStart = [Math]::Max(0, $pageStart - $windowHeight)
                 }
-                34 { # Page Down
+                34 {
+                    # Page Down
                     $cursorPos = [Math]::Min($Packages.Count - 1, $cursorPos + $windowHeight)
                     $pageStart = [Math]::Min($Packages.Count - $windowHeight, $pageStart + $windowHeight)
                 }
-                32 { # Space - Toggle selection
+                32 {
+                    # Space - Toggle selection
                     $Packages[$cursorPos].Selected = -not $Packages[$cursorPos].Selected
                 }
-                13 { # Enter - Confirm selection
+                13 {
+                    # Enter - Confirm selection
                     $selectionMade = $true
                 }
-                81 { # Q - Quit
+                81 {
+                    # Q - Quit
                     [Console]::CursorVisible = $originalCursorVisible
                     return $null
                 }
@@ -347,7 +569,8 @@ function Get-DownloadDirectory {
     
     $downloadDir = if ([string]::IsNullOrWhiteSpace($userInput)) { 
         $defaultDir 
-    } else { 
+    }
+    else { 
         $userInput 
     }
     
@@ -356,7 +579,8 @@ function Get-DownloadDirectory {
         try {
             New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
             Write-Host "Created directory: $downloadDir" -ForegroundColor Green
-        } catch {
+        }
+        catch {
             Write-Host "Failed to create directory: $_" -ForegroundColor Red
             return $null
         }
@@ -368,18 +592,15 @@ function Get-DownloadDirectory {
 # Function to download offline installers
 function Download-OfflineInstallers {
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [array]$Packages,
-        [string]$BaseDownloadDirectory = $null
+        [Parameter(Mandatory = $true)]
+        [string]$BaseDownloadDirectory
     )
     
-    # Get download directory if not provided
-    if ([string]::IsNullOrEmpty($BaseDownloadDirectory)) {
-        $BaseDownloadDirectory = Get-DownloadDirectory
-        if (-not $BaseDownloadDirectory) {
-            Write-Host "Download directory not specified. Operation cancelled." -ForegroundColor Red
-            return
-        }
+    if ($Packages.Count -eq 0) {
+        Write-Host "No packages selected for download." -ForegroundColor Yellow
+        return
     }
     
     # Ensure base directory exists
@@ -387,99 +608,80 @@ function Download-OfflineInstallers {
         try {
             New-Item -ItemType Directory -Path $BaseDownloadDirectory -Force | Out-Null
             Write-Host "Created download directory: $BaseDownloadDirectory" -ForegroundColor Green
-        } catch {
-            Write-Host "Failed to create download directory: $_" -ForegroundColor Red
+        }
+        catch {
+            Write-Host "Failed to create download directory $BaseDownloadDirectory. Error: $_" -ForegroundColor Red
             return
         }
     }
     
-    $successCount = 0
-    $errorCount = 0
-    
+    Write-Host "`nThe following packages will be downloaded:" -ForegroundColor Cyan
     foreach ($pkg in $Packages) {
+        Write-Host "- $($pkg.Name) ($($pkg.Id)) $($pkg.Version) -> $($pkg.Available)" -ForegroundColor White
+    }
+    
+    $confirmation = Read-Host "`nProceed with download? (Y/N)"
+    if ($confirmation -ne 'Y' -and $confirmation -ne 'y') {
+        Write-Host "Download cancelled." -ForegroundColor Yellow
+        return
+    }
+    
+    # Download each selected package
+    foreach ($pkg in $Packages) {
+        $pkgId = $pkg.Id
+        $pkgName = $pkg.Name
+        $pkgVersion = $pkg.Available
+        
+        # Create a safe directory name from package ID
+        $safeDirName = $pkgId -replace '[\/:*?"<>|]', '_'
+        $updateDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $safeDirName
+        
+        # Create package directory if it doesn't exist
+        if (-not (Test-Path -Path $updateDir)) {
+            New-Item -ItemType Directory -Path $updateDir -Force | Out-Null
+            Write-Host "Created directory: $updateDir" -ForegroundColor Green
+        }
+        
+        Write-Host "`nDownloading $pkgName ($pkgId) version $pkgVersion..." -ForegroundColor Cyan
+        
         try {
-            # Parse package info from the package object
-            if ($pkg -is [string]) {
-                # Handle case where package is a raw line from the selection
-                $pkgLine = $pkg.Trim()
-                if ($pkgLine -match '^\s*\[\s*[xX]?\s*\]\s+([^\s].*?)\s{2,}([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
-                    $pkgName = $matches[1].Trim()
-                    $pkgId = $matches[2].Trim()
-                    $pkgVersion = $matches[4].Trim()  # Using the available version (4th column)
-                } else {
-                    Write-Host "Skipping invalid package format: $pkgLine" -ForegroundColor Yellow
-                    $errorCount++
-                    continue
-                }
-            } else {
-                # Handle case where package is an object
-                $pkgId = $pkg.Id ?? $pkg.PackageIdentifier
-                $pkgVersion = $pkg.Available ?? $pkg.Version
-                $pkgName = $pkg.Name ?? $pkg.PackageName
-            }
-            
-            if (-not $pkgId -or -not $pkgVersion) {
-                Write-Host "Skipping package with missing ID or version: $pkgName" -ForegroundColor Yellow
-                $errorCount++
-                continue
-            }
-            
-            # Create package-specific directory
-            $pkgDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $pkgId
-            
-            # Create directory if it doesn't exist
-            if (-not (Test-Path -Path $pkgDir)) {
-                New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
-                Write-Host "Created package directory: $pkgDir" -ForegroundColor Green
-            }
-            
-            # Check for existing installer files
-            $existingFiles = Get-ChildItem -Path $pkgDir -File | 
-                Where-Object { $_.Extension -match '\.(exe|msi|msix|appx|msixbundle|appxbundle)$' }
-            
-            if ($existingFiles.Count -gt 0) {
-                Write-Host "Skipping $pkgName - installer already exists in $pkgDir" -ForegroundColor Yellow
-                $successCount++
-                continue
-            }
-            
-            # Download the package
-            Write-Host "`nDownloading $pkgName ($pkgId v$pkgVersion)..." -ForegroundColor Cyan
-            
+            # Build the winget download command
             $wingetArgs = @(
-                "download",
-                "--id", $pkgId,
-                "--version", $pkgVersion,
-                "--download-directory", "`"$pkgDir`"",
-                "--accept-package-agreements",
-                "--accept-source-agreements",
-                "--disable-interactivity"
+                'download',
+                '--id', $pkgId,
+                '--version', $pkgVersion,
+                '--download-directory', $updateDir,
+                '--accept-source-agreements',
+                '--disable-interactivity'
             )
             
-            $process = Start-Process -FilePath "winget" -ArgumentList $wingetArgs -NoNewWindow -Wait -PassThru
+            Write-Host "Running: winget $($wingetArgs -join ' ')" -ForegroundColor Gray
+            
+            # Run winget process directly
+            $process = Start-Process -FilePath $wingetPath -ArgumentList $wingetArgs -NoNewWindow -PassThru -Wait
             
             if ($process.ExitCode -eq 0) {
-                Write-Host "Successfully downloaded $pkgName to $pkgDir" -ForegroundColor Green
-                $successCount++
-            } else {
-                Write-Host "Failed to download $pkgName. Exit code: $($process.ExitCode)" -ForegroundColor Red
-                $errorCount++
+                Write-Host "Successfully downloaded $pkgName version $pkgVersion to $updateDir" -ForegroundColor Green
+                
+                # Verify files were downloaded
+                $downloadedFiles = Get-ChildItem -Path $updateDir -File | 
+                    Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".appxbundle" }
+                
+                if ($downloadedFiles.Count -gt 0) {
+                    Write-Host "Downloaded files:" -ForegroundColor Green
+                    $downloadedFiles | ForEach-Object { Write-Host "  - $($_.Name)" }
+                } else {
+                    Write-Host "Warning: No installer files were found in the download directory." -ForegroundColor Yellow
+                }
             }
-            
-        } catch {
-            Write-Host "Error downloading package: $_" -ForegroundColor Red
-            $errorCount++
-            continue
+            else {
+                Write-Host "Failed to download $pkgName. Exit code: $($process.ExitCode)" -ForegroundColor Red
+            }
+        }
+        catch {
+            Write-Host "Error processing package $($pkg.Name): $_" -ForegroundColor Red
         }
     }
-    
-    # Show summary
-    Write-Host "`nDownload operation completed." -ForegroundColor Cyan
-    Write-Host "- Successfully downloaded: $successCount" -ForegroundColor Green
-    if ($errorCount -gt 0) {
-        Write-Host "- Failed downloads: $errorCount" -ForegroundColor Red
-    }
-    Write-Host "Files saved to: $BaseDownloadDirectory" -ForegroundColor Cyan
 }
 
 # Function to search and download packages
@@ -495,18 +697,18 @@ function Search-And-DownloadPackage {
     
     try {
         $searchResults = & winget search $searchTerm --accept-source-agreements | 
-            Select-Object -Skip 3 | 
-            Where-Object { $_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)' } | 
-            ForEach-Object {
-                if ($_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
-                    [PSCustomObject]@{
-                        Name = $matches[1]
-                        Id = $matches[2]
-                        Version = $matches[3]
-                        Source = $matches[4]
-                    }
+        Select-Object -Skip 3 | 
+        Where-Object { $_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)' } | 
+        ForEach-Object {
+            if ($_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
+                [PSCustomObject]@{
+                    Name    = $matches[1]
+                    Id      = $matches[2]
+                    Version = $matches[3]
+                    Source  = $matches[4]
                 }
             }
+        }
         
         if (-not $searchResults -or $searchResults.Count -eq 0) {
             Write-Host "No packages found matching '$searchTerm'" -ForegroundColor Yellow
@@ -529,19 +731,19 @@ function Search-And-DownloadPackage {
             
             # Get the latest version
             $pkgInfo = & winget show --id $selectedPkg.Id --versions | 
-                Where-Object { $_ -match '^Version:\s+(.+)' } | 
-                Select-Object -First 1
+            Where-Object { $_ -match '^Version:\s+(.+)' } | 
+            Select-Object -First 1
                 
             if ($pkgInfo -match '^Version:\s+(.+)') {
                 $latestVersion = $matches[1].Trim()
                 
                 # Create package object with same structure as Get-AvailableUpdates
                 $package = [PSCustomObject]@{
-                    Name = $selectedPkg.Name
-                    Id = $selectedPkg.Id
-                    Version = $selectedPkg.Version
+                    Name      = $selectedPkg.Name
+                    Id        = $selectedPkg.Id
+                    Version   = $selectedPkg.Version
                     Available = $latestVersion
-                    Source = $selectedPkg.Source
+                    Source    = $selectedPkg.Source
                 }
                 
                 # Download the package
@@ -549,14 +751,17 @@ function Search-And-DownloadPackage {
                 if ($downloadDir) {
                     Download-OfflineInstallers -Packages @($package) -BaseDownloadDirectory $downloadDir
                 }
-            } else {
+            }
+            else {
                 Write-Host "Could not determine latest version for $($selectedPkg.Name)" -ForegroundColor Red
             }
-        } else {
+        }
+        else {
             Write-Host "Download cancelled." -ForegroundColor Yellow
         }
         
-    } catch {
+    }
+    catch {
         Write-Host "Error searching for packages: $_" -ForegroundColor Red
     }
 }
@@ -572,11 +777,13 @@ function View-Logs {
             $logPath = Join-Path $logDir $logFile
             if (Test-Path $logPath) {
                 Get-Content $logPath -Tail 50 | Out-Host -Paging
-            } else {
+            }
+            else {
                 Write-Host "Log file not found: $logFile" -ForegroundColor Red
             }
         }
-    } else {
+    }
+    else {
         Write-Host "No logs directory found." -ForegroundColor Yellow
     }
 }
@@ -588,12 +795,14 @@ try {
         $selection = Read-Host "`nPlease make a selection (0-9)"
         
         switch ($selection) {
-            '1' { # List available updates
+            '1' {
+                # List available updates
                 Write-Host "`n=== Checking for updates... ===" -ForegroundColor Yellow
                 & $wingetPath upgrade --disable-interactivity --accept-source-agreements
                 Pause-ForUser
             }
-            '2' { # Install specific updates
+            '2' {
+                # Install specific updates
                 $updates = Get-AvailableUpdates
                 
                 if ($updates.Count -eq 0) {
@@ -606,17 +815,20 @@ try {
                 
                 if ($selectedUpdates) {
                     Install-SelectedPackages -Packages $selectedUpdates
-                } else {
+                }
+                else {
                     Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
                 }
                 Pause-ForUser
             }
-            '3' { # Install all updates
+            '3' {
+                # Install all updates
                 Write-Host "`n=== Installing all updates... ===" -ForegroundColor Yellow
                 & $wingetPath upgrade --all --disable-interactivity --accept-source-agreements
                 Pause-ForUser
             }
-            '4' { # Download pending updates
+            '4' {
+                # Download pending updates
                 Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
                 
@@ -636,19 +848,47 @@ try {
                 if ($selectedUpdates) {
                     $downloadDir = Get-DownloadDirectory
                     if ($downloadDir) {
-                        Download-OfflineInstallers -Packages $selectedUpdates -BaseDownloadDirectory $downloadDir
+                        # Get the full updates list to match with selected packages
+                    
+                        # Convert selected updates to the format expected by Download-OfflineInstallers
+                        $upgradesList = @()
+                        
+                        # Get the full updates list to match with selected packages
+                        $allUpdates = Get-AvailableUpdates
+                        foreach ($selected in $selectedUpdates) {
+                            # Find the full package info from the updates list
+                            $package = $allUpdates | Where-Object { $_.Id -eq $selected.Id }
+                            if ($package) {
+                                $upgradesList += [PSCustomObject]@{
+                                    Id        = $package.Id.Trim()
+                                    Name      = $package.Name.Trim()
+                                    Version   = $package.Version.Trim()
+                                    Available = $package.Available.Trim()
+                                    Source    = $package.Source.Trim()
+                                    Selected  = $false
+                                }
+                            }
+                        }
+                        if ($upgradesList.Count -gt 0) {
+                            Download-OfflineInstallers -BaseDownloadDirectory $downloadDir -Packages $upgradesList
+                            { { ... } }
+                            Write-Host "No valid packages selected for download." -ForegroundColor Yellow
+                        }
                         Pause-ForUser
                     }
-                } else {
+                }
+                else {
                     Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
                     Pause-ForUser
                 }
             }
-            '5' { # Search and download package
+            '5' {
+                # Search and download package
                 Search-And-DownloadPackage
                 Pause-ForUser
             }
-            '6' { # Export updates to file
+            '6' {
+                # Export updates to file
                 Write-Host "`n=== Export updates to file ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
                 if ($updates.Count -gt 0) {
@@ -658,28 +898,33 @@ try {
                     }
                     Write-Host "Exporting updates to: $exportPath" -ForegroundColor Green
                     # Add actual export logic here
-                } else {
+                }
+                else {
                     Write-Host "No updates available to export." -ForegroundColor Yellow
                 }
                 Pause-ForUser
             }
-            '7' { # Import updates from file
+            '7' {
+                # Import updates from file
                 Write-Host "`n=== Import updates from file ===" -ForegroundColor Yellow
                 $importPath = Read-Host "Enter import file path"
                 if (Test-Path $importPath) {
                     Write-Host "Importing updates from: $importPath" -ForegroundColor Green
                     # Add actual import logic here
-                } else {
+                }
+                else {
                     Write-Host "File not found: $importPath" -ForegroundColor Red
                 }
                 Pause-ForUser
             }
-            '8' { # Check winget version
+            '8' {
+                # Check winget version
                 Write-Host "`n=== Winget Version ===" -ForegroundColor Yellow
                 & $wingetPath --version
                 Pause-ForUser
             }
-            '9' { # View logs
+            '9' {
+                # View logs
                 View-Logs
                 Pause-ForUser
             }
@@ -692,7 +937,8 @@ try {
     } while ($true)
     
     Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
-} catch {
+}
+catch {
     Write-Host "`nAn error occurred: $_" -ForegroundColor Red
     exit 1
 }
