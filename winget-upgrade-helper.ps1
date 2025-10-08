@@ -315,16 +315,20 @@ function Show-MainMenu {
     Write-Host "2. Install specific updates"
     Write-Host "3. Install all updates"
     
+    # Download section
+    Write-Host "`n=== Download ===" -ForegroundColor Green
+    Write-Host "4. Download pending updates"
+    Write-Host "5. Search and download package"
+    
     # Management section
     Write-Host "`n=== Management ===" -ForegroundColor Green
-    Write-Host "4. Download offline installers"
-    Write-Host "5. Export updates to file"
-    Write-Host "6. Import updates from file"
+    Write-Host "6. Export updates to file"
+    Write-Host "7. Import updates from file"
     
     # System section
     Write-Host "`n=== System ===" -ForegroundColor Green
-    Write-Host "7. Check winget version"
-    Write-Host "8. View logs"
+    Write-Host "8. Check winget version"
+    Write-Host "9. View logs"
     
     Write-Host "`n0. Quit" -ForegroundColor Red
 }
@@ -333,6 +337,228 @@ function Show-MainMenu {
 function Pause-ForUser {
     Write-Host "`nPress any key to continue..."
     $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+}
+
+# Function to get or create download directory
+function Get-DownloadDirectory {
+    $defaultDir = Join-Path -Path ([Environment]::GetFolderPath('UserProfile')) -ChildPath 'Downloads\winget'
+    Write-Host "`nEnter download directory (default: $defaultDir)" -ForegroundColor Cyan
+    $userInput = Read-Host "Press Enter to use default or enter a custom path"
+    
+    $downloadDir = if ([string]::IsNullOrWhiteSpace($userInput)) { 
+        $defaultDir 
+    } else { 
+        $userInput 
+    }
+    
+    # Create directory if it doesn't exist
+    if (-not (Test-Path -Path $downloadDir)) {
+        try {
+            New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
+            Write-Host "Created directory: $downloadDir" -ForegroundColor Green
+        } catch {
+            Write-Host "Failed to create directory: $_" -ForegroundColor Red
+            return $null
+        }
+    }
+    
+    return $downloadDir
+}
+
+# Function to download offline installers
+function Download-OfflineInstallers {
+    param (
+        [Parameter(Mandatory=$true)]
+        [array]$Packages,
+        [string]$BaseDownloadDirectory = $null
+    )
+    
+    # Get download directory if not provided
+    if ([string]::IsNullOrEmpty($BaseDownloadDirectory)) {
+        $BaseDownloadDirectory = Get-DownloadDirectory
+        if (-not $BaseDownloadDirectory) {
+            Write-Host "Download directory not specified. Operation cancelled." -ForegroundColor Red
+            return
+        }
+    }
+    
+    # Ensure base directory exists
+    if (-not (Test-Path -Path $BaseDownloadDirectory)) {
+        try {
+            New-Item -ItemType Directory -Path $BaseDownloadDirectory -Force | Out-Null
+            Write-Host "Created download directory: $BaseDownloadDirectory" -ForegroundColor Green
+        } catch {
+            Write-Host "Failed to create download directory: $_" -ForegroundColor Red
+            return
+        }
+    }
+    
+    $successCount = 0
+    $errorCount = 0
+    
+    foreach ($pkg in $Packages) {
+        try {
+            # Parse package info from the package object
+            if ($pkg -is [string]) {
+                # Handle case where package is a raw line from the selection
+                $pkgLine = $pkg.Trim()
+                if ($pkgLine -match '^\s*\[\s*[xX]?\s*\]\s+([^\s].*?)\s{2,}([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
+                    $pkgName = $matches[1].Trim()
+                    $pkgId = $matches[2].Trim()
+                    $pkgVersion = $matches[4].Trim()  # Using the available version (4th column)
+                } else {
+                    Write-Host "Skipping invalid package format: $pkgLine" -ForegroundColor Yellow
+                    $errorCount++
+                    continue
+                }
+            } else {
+                # Handle case where package is an object
+                $pkgId = $pkg.Id ?? $pkg.PackageIdentifier
+                $pkgVersion = $pkg.Available ?? $pkg.Version
+                $pkgName = $pkg.Name ?? $pkg.PackageName
+            }
+            
+            if (-not $pkgId -or -not $pkgVersion) {
+                Write-Host "Skipping package with missing ID or version: $pkgName" -ForegroundColor Yellow
+                $errorCount++
+                continue
+            }
+            
+            # Create package-specific directory
+            $pkgDir = Join-Path -Path $BaseDownloadDirectory -ChildPath $pkgId
+            
+            # Create directory if it doesn't exist
+            if (-not (Test-Path -Path $pkgDir)) {
+                New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
+                Write-Host "Created package directory: $pkgDir" -ForegroundColor Green
+            }
+            
+            # Check for existing installer files
+            $existingFiles = Get-ChildItem -Path $pkgDir -File | 
+                Where-Object { $_.Extension -match '\.(exe|msi|msix|appx|msixbundle|appxbundle)$' }
+            
+            if ($existingFiles.Count -gt 0) {
+                Write-Host "Skipping $pkgName - installer already exists in $pkgDir" -ForegroundColor Yellow
+                $successCount++
+                continue
+            }
+            
+            # Download the package
+            Write-Host "`nDownloading $pkgName ($pkgId v$pkgVersion)..." -ForegroundColor Cyan
+            
+            $wingetArgs = @(
+                "download",
+                "--id", $pkgId,
+                "--version", $pkgVersion,
+                "--download-directory", "`"$pkgDir`"",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+                "--disable-interactivity"
+            )
+            
+            $process = Start-Process -FilePath "winget" -ArgumentList $wingetArgs -NoNewWindow -Wait -PassThru
+            
+            if ($process.ExitCode -eq 0) {
+                Write-Host "Successfully downloaded $pkgName to $pkgDir" -ForegroundColor Green
+                $successCount++
+            } else {
+                Write-Host "Failed to download $pkgName. Exit code: $($process.ExitCode)" -ForegroundColor Red
+                $errorCount++
+            }
+            
+        } catch {
+            Write-Host "Error downloading package: $_" -ForegroundColor Red
+            $errorCount++
+            continue
+        }
+    }
+    
+    # Show summary
+    Write-Host "`nDownload operation completed." -ForegroundColor Cyan
+    Write-Host "- Successfully downloaded: $successCount" -ForegroundColor Green
+    if ($errorCount -gt 0) {
+        Write-Host "- Failed downloads: $errorCount" -ForegroundColor Red
+    }
+    Write-Host "Files saved to: $BaseDownloadDirectory" -ForegroundColor Cyan
+}
+
+# Function to search and download packages
+function Search-And-DownloadPackage {
+    $searchTerm = Read-Host "`nEnter package name or part of name to search"
+    
+    if ([string]::IsNullOrWhiteSpace($searchTerm)) {
+        Write-Host "Search term cannot be empty." -ForegroundColor Red
+        return
+    }
+    
+    Write-Host "`nSearching for '$searchTerm'..." -ForegroundColor Cyan
+    
+    try {
+        $searchResults = & winget search $searchTerm --accept-source-agreements | 
+            Select-Object -Skip 3 | 
+            Where-Object { $_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)' } | 
+            ForEach-Object {
+                if ($_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
+                    [PSCustomObject]@{
+                        Name = $matches[1]
+                        Id = $matches[2]
+                        Version = $matches[3]
+                        Source = $matches[4]
+                    }
+                }
+            }
+        
+        if (-not $searchResults -or $searchResults.Count -eq 0) {
+            Write-Host "No packages found matching '$searchTerm'" -ForegroundColor Yellow
+            return
+        }
+        
+        # Display search results
+        Write-Host "`nSearch Results:" -ForegroundColor Green
+        $i = 1
+        $searchResults | ForEach-Object {
+            Write-Host "$i. $($_.Name) ($($_.Id)) - $($_.Version)" -ForegroundColor Cyan
+            $i++
+        }
+        
+        # Let user select a package
+        $selection = Read-Host "`nEnter the number of the package to download (or 0 to cancel)"
+        
+        if ([int]::TryParse($selection, [ref]$null) -and [int]$selection -ge 1 -and [int]$selection -le $searchResults.Count) {
+            $selectedPkg = $searchResults[[int]$selection - 1]
+            
+            # Get the latest version
+            $pkgInfo = & winget show --id $selectedPkg.Id --versions | 
+                Where-Object { $_ -match '^Version:\s+(.+)' } | 
+                Select-Object -First 1
+                
+            if ($pkgInfo -match '^Version:\s+(.+)') {
+                $latestVersion = $matches[1].Trim()
+                
+                # Create package object with same structure as Get-AvailableUpdates
+                $package = [PSCustomObject]@{
+                    Name = $selectedPkg.Name
+                    Id = $selectedPkg.Id
+                    Version = $selectedPkg.Version
+                    Available = $latestVersion
+                    Source = $selectedPkg.Source
+                }
+                
+                # Download the package
+                $downloadDir = Get-DownloadDirectory
+                if ($downloadDir) {
+                    Download-OfflineInstallers -Packages @($package) -BaseDownloadDirectory $downloadDir
+                }
+            } else {
+                Write-Host "Could not determine latest version for $($selectedPkg.Name)" -ForegroundColor Red
+            }
+        } else {
+            Write-Host "Download cancelled." -ForegroundColor Yellow
+        }
+        
+    } catch {
+        Write-Host "Error searching for packages: $_" -ForegroundColor Red
+    }
 }
 
 # Function to view logs
@@ -359,7 +585,7 @@ try {
     # Main loop
     do {
         Show-MainMenu
-        $selection = Read-Host "`nPlease make a selection (0-8)"
+        $selection = Read-Host "`nPlease make a selection (0-9)"
         
         switch ($selection) {
             '1' { # List available updates
@@ -390,28 +616,45 @@ try {
                 & $wingetPath upgrade --all --disable-interactivity --accept-source-agreements
                 Pause-ForUser
             }
-            '4' { # Download offline installers
-                Write-Host "`n=== Download offline installers ===" -ForegroundColor Yellow
+            '4' { # Download pending updates
+                Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
-                if ($updates.Count -gt 0) {
-                    $downloadDir = Read-Host "Enter download directory (leave empty for default)"
-                    if ([string]::IsNullOrWhiteSpace($downloadDir)) {
-                        $downloadDir = Join-Path $env:USERPROFILE "Downloads\WingetPackages"
-                    }
-                    Write-Host "Downloading packages to: $downloadDir" -ForegroundColor Green
-                    # Add actual download logic here
-                } else {
+                
+                if ($updates.Count -eq 0) {
                     Write-Host "No updates available to download." -ForegroundColor Yellow
+                    Pause-ForUser
+                    continue
                 }
+                
+                Write-Host "`nAvailable updates:" -ForegroundColor Cyan
+                $updates | ForEach-Object { 
+                    Write-Host "- $($_.Name) ($($_.Id)) - $($_.Version) -> $($_.Available)" -ForegroundColor White
+                }
+                
+                $selectedUpdates = Select-PackagesInteractive -Packages $updates
+                
+                if ($selectedUpdates) {
+                    $downloadDir = Get-DownloadDirectory
+                    if ($downloadDir) {
+                        Download-OfflineInstallers -Packages $selectedUpdates -BaseDownloadDirectory $downloadDir
+                        Pause-ForUser
+                    }
+                } else {
+                    Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+                    Pause-ForUser
+                }
+            }
+            '5' { # Search and download package
+                Search-And-DownloadPackage
                 Pause-ForUser
             }
-            '5' { # Export updates to file
+            '6' { # Export updates to file
                 Write-Host "`n=== Export updates to file ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
                 if ($updates.Count -gt 0) {
                     $exportPath = Read-Host "Enter export file path (leave empty for default)"
                     if ([string]::IsNullOrWhiteSpace($exportPath)) {
-                        $exportPath = Join-Path $env:USERPROFILE "Downloads\winget_updates_$(Get-Date -Format 'yyyyMMdd').txt"
+                        $exportPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Downloads\winget_updates_$(Get-Date -Format 'yyyyMMdd').txt"
                     }
                     Write-Host "Exporting updates to: $exportPath" -ForegroundColor Green
                     # Add actual export logic here
@@ -420,7 +663,7 @@ try {
                 }
                 Pause-ForUser
             }
-            '6' { # Import updates from file
+            '7' { # Import updates from file
                 Write-Host "`n=== Import updates from file ===" -ForegroundColor Yellow
                 $importPath = Read-Host "Enter import file path"
                 if (Test-Path $importPath) {
@@ -431,12 +674,12 @@ try {
                 }
                 Pause-ForUser
             }
-            '7' { # Check winget version
+            '8' { # Check winget version
                 Write-Host "`n=== Winget Version ===" -ForegroundColor Yellow
                 & $wingetPath --version
                 Pause-ForUser
             }
-            '8' { # View logs
+            '9' { # View logs
                 View-Logs
                 Pause-ForUser
             }
