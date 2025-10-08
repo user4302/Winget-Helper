@@ -4,39 +4,7 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
-# Check and install Microsoft.WinGet.Client module if not present
-$wingetModuleName = "Microsoft.WinGet.Client"
-if (-not (Get-Module -ListAvailable -Name $wingetModuleName)) {
-    Write-Host "Microsoft.WinGet.Client module not found. Attempting to install..." -ForegroundColor Yellow
-    try {
-        # Install from PowerShell Gallery
-        Install-Module -Name $wingetModuleName -Force -AllowClobber -Scope CurrentUser -ErrorAction Stop
-        Write-Host "Successfully installed Microsoft.WinGet.Client module" -ForegroundColor Green
-    }
-    catch {
-        Write-Host "Failed to install Microsoft.WinGet.Client module. Some features may be limited." -ForegroundColor Yellow
-        Write-Host "You can install it manually with: Install-Module -Name $wingetModuleName -Force -AllowClobber -Scope CurrentUser" -ForegroundColor Yellow
-    }
-}
-
-# Try to use Microsoft.WinGet.Client module if available
-$useWinGetModule = $false
-$wingetModuleName = "Microsoft.WinGet.Client"
-if (Get-Module -ListAvailable -Name $wingetModuleName) {
-    try {
-        Import-Module $wingetModuleName -ErrorAction Stop
-        $useWinGetModule = $true
-        Write-Debug "Successfully loaded Microsoft.WinGet.Client module"
-    }
-    catch {
-        $useWinGetModule = $false
-        Write-Debug "Failed to load Microsoft.WinGet.Client module: $_"
-    }
-}
-
-if (-not $useWinGetModule) {
-    Write-Debug "Falling back to direct winget.exe usage"
-}
+# Using direct winget.exe for package management
 
 # Winget path and availability check
 $wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
@@ -106,9 +74,9 @@ function Get-AvailableUpdates {
         $output = & $wingetPath upgrade --include-unknown --accept-source-agreements 2>&1 | Out-String
         
         # Debug: Show raw output
-        Write-Debug "=== Raw Winget Upgrade Output ==="
-        Write-Debug $output
-        Write-Debug "=== End Raw Output ==="
+        # Write-Debug "=== Raw Winget Upgrade Output ==="
+        # Write-Debug $output
+        # Write-Debug "=== End Raw Output ==="
         
         # Parse the output
         $updates = @()
@@ -563,7 +531,16 @@ function Pause-ForUser {
 
 # Function to get or create download directory
 function Get-DownloadDirectory {
-    $defaultDir = Join-Path -Path ([Environment]::GetFolderPath('UserProfile')) -ChildPath 'Downloads\winget'
+    # Get the actual Downloads folder path (most reliable method that respects Windows folder redirection)
+    try {
+        $downloadsPath = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+    } catch {
+        # Fallback if COM object fails
+        $downloadsPath = [System.Environment]::GetFolderPath('UserProfile') + '\Downloads'
+    }
+    
+    $defaultDir = Join-Path -Path $downloadsPath -ChildPath 'winget'
+    
     Write-Host "`nEnter download directory (default: $defaultDir)" -ForegroundColor Cyan
     $userInput = Read-Host "Press Enter to use default or enter a custom path"
     
@@ -790,11 +767,21 @@ function View-Logs {
 
 try {
     # Main loop
+    $running = $true
     do {
         Show-MainMenu
         $selection = Read-Host "`nPlease make a selection (0-9)"
         
+        # Clear any existing errors
+        $Error.Clear()
+        
         switch ($selection) {
+            '0' {
+                # Quit
+                Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
+                $running = $false
+                break
+            }
             '1' {
                 # List available updates
                 Write-Host "`n=== Checking for updates... ===" -ForegroundColor Yellow
@@ -930,13 +917,11 @@ try {
             }
             '0' { break } # Quit
             default {
-                Write-Host "Invalid selection, please try again." -ForegroundColor Red
-                Start-Sleep -Seconds 1
+                Write-Host "`nInvalid selection, please try again." -ForegroundColor Red
+                Pause-ForUser
             }
         }
-    } while ($true)
-    
-    Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
+    } while ($running)
 }
 catch {
     Write-Host "`nAn error occurred: $_" -ForegroundColor Red
