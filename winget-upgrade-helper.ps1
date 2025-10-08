@@ -661,85 +661,165 @@ function Download-OfflineInstallers {
     }
 }
 
+# Function to display a table of packages
+function Show-PackageTable {
+    param(
+        [Parameter(Mandatory = $true)]
+        [array]$Packages,
+        [string]$Title = "Packages"
+    )
+    
+    if ($Packages.Count -eq 0) {
+        Write-Host "No packages to display." -ForegroundColor Yellow
+        return
+    }
+    
+    # Calculate column widths
+    $maxNameLen = 40
+    $maxIdLen = 30
+    $maxVerLen = 15
+    $maxSourceLen = 15
+    
+    foreach ($pkg in $Packages) {
+        if ($pkg.Name.Length -gt $maxNameLen) { $maxNameLen = [Math]::Min(50, $pkg.Name.Length) }
+        if ($pkg.Id.Length -gt $maxIdLen) { $maxIdLen = [Math]::Min(40, $pkg.Id.Length) }
+        if ($pkg.Version -and $pkg.Version.Length -gt $maxVerLen) { $maxVerLen = [Math]::Min(20, $pkg.Version.Length) }
+        if ($pkg.Source -and $pkg.Source.Length -gt $maxSourceLen) { $maxSourceLen = [Math]::Min(20, $pkg.Source.Length) }
+    }
+    
+    $headerFormat = "{0,-5} {1,-$($maxNameLen)} {2,-$($maxIdLen)} {3,-$($maxVerLen)} {4}"
+    $rowFormat = "{0,-5} {1,-$($maxNameLen)} {2,-$($maxIdLen)} {3,-$($maxVerLen)} {4}"
+    
+    # Display header
+    Write-Host "`n$Title" -ForegroundColor Green
+    Write-Host ("-" * 100)
+    Write-Host ($headerFormat -f "#", "Name", "ID", "Version", "Source")
+    Write-Host ("-" * 100)
+    
+    # Display rows
+    for ($i = 0; $i -lt $Packages.Count; $i++) {
+        $pkg = $Packages[$i]
+        $name = $pkg.Name
+        $id = $pkg.Id
+        $version = $pkg.Version
+        $source = $pkg.Source
+        
+        # Truncate long values
+        if ($name.Length -gt $maxNameLen) { $name = $name.Substring(0, $maxNameLen - 3) + "..." }
+        if ($id.Length -gt $maxIdLen) { $id = $id.Substring(0, $maxIdLen - 3) + "..." }
+        if ($version -and $version.Length -gt $maxVerLen) { $version = $version.Substring(0, $maxVerLen - 3) + "..." }
+        if ($source -and $source.Length -gt $maxSourceLen) { $source = $source.Substring(0, $maxSourceLen - 3) + "..." }
+        
+        Write-Host ($rowFormat -f ($i + 1), $name, $id, $version, $source)
+    }
+    
+    Write-Host ("-" * 100)
+}
+
 # Function to search and download packages
 function Search-And-DownloadPackage {
+    param()
+    
+    # Get search term from user
     $searchTerm = Read-Host "`nEnter package name or part of name to search"
     
     if ([string]::IsNullOrWhiteSpace($searchTerm)) {
         Write-Host "Search term cannot be empty." -ForegroundColor Red
+        Pause-ForUser
         return
     }
     
     Write-Host "`nSearching for '$searchTerm'..." -ForegroundColor Cyan
     
     try {
-        $searchResults = & winget search $searchTerm --accept-source-agreements | 
-        Select-Object -Skip 3 | 
-        Where-Object { $_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)' } | 
-        ForEach-Object {
-            if ($_ -match '^([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)') {
+        # Run winget search command with JSON output if available
+        $useJson = $true
+        try {
+            $searchOutput = & $wingetPath search $searchTerm --accept-source-agreements --output json 2>$null
+            if (-not $searchOutput -or $searchOutput[0] -ne '[') {
+                throw "JSON output not available"
+            }
+            
+            $packages = $searchOutput | ConvertFrom-Json | ForEach-Object {
                 [PSCustomObject]@{
-                    Name    = $matches[1]
-                    Id      = $matches[2]
-                    Version = $matches[3]
-                    Source  = $matches[4]
+                    Name    = $_.Name
+                    Id      = $_.Id
+                    Version = $_.Version
+                    Source  = $_.Source
+                }
+            }
+        }
+        catch {
+            # Fall back to text parsing if JSON fails
+            $useJson = $false
+            $searchOutput = & $wingetPath search $searchTerm --accept-source-agreements 2>&1 | Out-String
+            
+            # Parse the output
+            $packages = @()
+            $lines = $searchOutput -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+            
+            # Skip header lines (first 3 lines)
+            for ($i = 3; $i -lt $lines.Count; $i++) {
+                $line = $lines[$i].Trim()
+                
+                # Skip empty lines or separator lines
+                if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
+                    continue
+                }
+                
+                # Match package lines (Name, Id, Version, Source)
+                if ($line -match '^([^\s]+(?:\s+[^\s]+)*?)\s+([^\s]+(?:\.[^\s]+)*)\s+([^\s]+)\s+([^\s]+)') {
+                    $packages += [PSCustomObject]@{
+                        Name    = $matches[1].Trim()
+                        Id      = $matches[2].Trim()
+                        Version = $matches[3].Trim()
+                        Source  = $matches[4].Trim()
+                    }
                 }
             }
         }
         
-        if (-not $searchResults -or $searchResults.Count -eq 0) {
+        if ($packages.Count -eq 0) {
             Write-Host "No packages found matching '$searchTerm'" -ForegroundColor Yellow
+            Pause-ForUser
             return
         }
         
-        # Display search results
-        Write-Host "`nSearch Results:" -ForegroundColor Green
-        $i = 1
-        $searchResults | ForEach-Object {
-            Write-Host "$i. $($_.Name) ($($_.Id)) - $($_.Version)" -ForegroundColor Cyan
-            $i++
-        }
-        
-        # Let user select a package
-        $selection = Read-Host "`nEnter the number of the package to download (or 0 to cancel)"
-        
-        if ([int]::TryParse($selection, [ref]$null) -and [int]$selection -ge 1 -and [int]$selection -le $searchResults.Count) {
-            $selectedPkg = $searchResults[[int]$selection - 1]
-            
-            # Get the latest version
-            $pkgInfo = & winget show --id $selectedPkg.Id --versions | 
-            Where-Object { $_ -match '^Version:\s+(.+)' } | 
-            Select-Object -First 1
-                
-            if ($pkgInfo -match '^Version:\s+(.+)') {
-                $latestVersion = $matches[1].Trim()
-                
-                # Create package object with same structure as Get-AvailableUpdates
-                $package = [PSCustomObject]@{
-                    Name      = $selectedPkg.Name
-                    Id        = $selectedPkg.Id
-                    Version   = $selectedPkg.Version
-                    Available = $latestVersion
-                    Source    = $selectedPkg.Source
-                }
-                
-                # Download the package
-                $downloadDir = Get-DownloadDirectory
-                if ($downloadDir) {
-                    Download-OfflineInstallers -Packages @($package) -BaseDownloadDirectory $downloadDir
-                }
-            }
-            else {
-                Write-Host "Could not determine latest version for $($selectedPkg.Name)" -ForegroundColor Red
+        # Convert to format expected by Select-PackagesInteractive
+        $packageObjects = @()
+        foreach ($pkg in $packages) {
+            $packageObjects += [PSCustomObject]@{
+                Name      = $pkg.Name
+                Id        = $pkg.Id
+                Version   = "Unknown"  # We don't have current version from search
+                Available = $pkg.Version
+                Source    = $pkg.Source
+                Selected  = $false
+                RawLine   = "$($pkg.Name.PadRight(40).Substring(0, [Math]::Min(40, $pkg.Name.Length))) $($pkg.Id.PadRight(30).Substring(0, [Math]::Min(30, $pkg.Id.Length))) $($pkg.Version.PadRight(15).Substring(0, [Math]::Min(15, $pkg.Version.Length))) $($pkg.Source)"
             }
         }
-        else {
+        
+        # Let user select packages using the existing interactive function
+        Write-Host "`nSearch Results for '$searchTerm':" -ForegroundColor Green
+        $selectedPackages = Select-PackagesInteractive -Packages $packageObjects
+        
+        if ($selectedPackages -and $selectedPackages.Count -gt 0) {
+            # Get download directory
+            $downloadDir = Get-DownloadDirectory
+            if ($downloadDir) {
+                # Use existing download function
+                Download-OfflineInstallers -Packages $selectedPackages -BaseDownloadDirectory $downloadDir
+            }
+        } else {
             Write-Host "Download cancelled." -ForegroundColor Yellow
         }
-        
     }
     catch {
         Write-Host "Error searching for packages: $_" -ForegroundColor Red
+        if ($searchOutput) {
+            Write-Host "Command output was: $searchOutput" -ForegroundColor Yellow
+        }
+        Pause-ForUser
     }
 }
 
@@ -866,13 +946,11 @@ try {
                 }
                 else {
                     Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
-                    Pause-ForUser
                 }
             }
             '5' {
                 # Search and download package
                 Search-And-DownloadPackage
-                Pause-ForUser
             }
             '6' {
                 # Export updates to file
