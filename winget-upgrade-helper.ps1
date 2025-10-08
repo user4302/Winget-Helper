@@ -512,13 +512,14 @@ function Show-MainMenu {
     
     # Management section
     Write-Host "`n=== Management ===" -ForegroundColor Green
-    Write-Host "6. Export updates to file"
-    Write-Host "7. Import updates from file"
+    Write-Host "6. Export updates to CSV"
+    Write-Host "7. Download using CSV"
+    Write-Host "8. Import updates from CSV"
     
     # System section
     Write-Host "`n=== System ===" -ForegroundColor Green
-    Write-Host "8. Check winget version"
-    Write-Host "9. View logs"
+    Write-Host "9. Check winget version"
+    Write-Host "10. View logs"
     
     Write-Host "`n0. Quit" -ForegroundColor Red
 }
@@ -953,16 +954,33 @@ try {
                 Search-And-DownloadPackage
             }
             '6' {
-                # Export updates to file
-                Write-Host "`n=== Export updates to file ===" -ForegroundColor Yellow
+                # Export updates to CSV
+                Write-Host "`n=== Export updates to CSV ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
                 if ($updates.Count -gt 0) {
-                    $exportPath = Read-Host "Enter export file path (leave empty for default)"
-                    if ([string]::IsNullOrWhiteSpace($exportPath)) {
-                        $exportPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Downloads\winget_updates_$(Get-Date -Format 'yyyyMMdd').txt"
+                    $downloadsPath = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+                    $wingetFolder = Join-Path $downloadsPath "Winget"
+                    # Create Winget folder if it doesn't exist
+                    if (-not (Test-Path $wingetFolder)) {
+                        New-Item -ItemType Directory -Path $wingetFolder -Force | Out-Null
                     }
-                    Write-Host "Exporting updates to: $exportPath" -ForegroundColor Green
-                    # Add actual export logic here
+                    $defaultPath = Join-Path $wingetFolder "winget_updates_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
+                    $exportPath = Read-Host "Enter export file path (leave empty for default)`n[$defaultPath]"
+                    
+                    if ([string]::IsNullOrWhiteSpace($exportPath)) {
+                        $exportPath = $defaultPath
+                    } elseif (-not $exportPath.EndsWith('.csv')) {
+                        $exportPath = "$exportPath.csv"
+                    }
+                    
+                    try {
+                        $updates | Select-Object Name, Id, Version, Available, Source | 
+                            Export-Csv -Path $exportPath -NoTypeInformation -Encoding UTF8
+                        Write-Host "Successfully exported $($updates.Count) updates to: $exportPath" -ForegroundColor Green
+                    }
+                    catch {
+                        Write-Host "Error exporting updates: $_" -ForegroundColor Red
+                    }
                 }
                 else {
                     Write-Host "No updates available to export." -ForegroundColor Yellow
@@ -970,16 +988,106 @@ try {
                 Pause-ForUser
             }
             '7' {
-                # Import updates from file
-                Write-Host "`n=== Import updates from file ===" -ForegroundColor Yellow
-                $importPath = Read-Host "Enter import file path"
-                if (Test-Path $importPath) {
-                    Write-Host "Importing updates from: $importPath" -ForegroundColor Green
-                    # Add actual import logic here
+                # Download using CSV
+                Write-Host "`n=== Download updates using CSV ===" -ForegroundColor Yellow
+                $csvPath = Read-Host "Enter path to CSV file"
+                
+                if (-not (Test-Path $csvPath)) {
+                    Write-Host "File not found: $csvPath" -ForegroundColor Red
+                    Pause-ForUser
+                    continue
                 }
-                else {
-                    Write-Host "File not found: $importPath" -ForegroundColor Red
+                
+                try {
+                    $packages = Import-Csv -Path $csvPath -ErrorAction Stop | ForEach-Object {
+                        [PSCustomObject]@{
+                            Name      = $_.Name
+                            Id        = $_.Id
+                            Version   = $_.Version
+                            Available = $_.Available
+                            Source    = $_.Source
+                            Selected  = $true
+                            RawLine   = "$($_.Name.PadRight(40).Substring(0, [Math]::Min(40, $_.Name.Length))) $($_.Id.PadRight(30).Substring(0, [Math]::Min(30, $_.Id.Length))) $($_.Available.PadRight(15).Substring(0, [Math]::Min(15, $_.Available.Length))) $($_.Source)"
+                        }
+                    }
+                    
+                    if ($packages.Count -gt 0) {
+                        $downloadDir = Get-DownloadDirectory
+                        if ($downloadDir) {
+                            Download-OfflineInstallers -Packages $packages -BaseDownloadDirectory $downloadDir
+                        }
+                    } else {
+                        Write-Host "No valid package information found in the CSV file." -ForegroundColor Yellow
+                    }
                 }
+                catch {
+                    Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+                }
+                
+                Pause-ForUser
+            }
+            '8' {
+                # Import and install from CSV
+                Write-Host "`n=== Import and install updates from CSV ===" -ForegroundColor Yellow
+                $csvPath = Read-Host "Enter path to CSV file"
+                $downloadDir = Read-Host "Enter path to directory containing downloaded packages (leave empty to search in default location)"
+                
+                if (-not (Test-Path $csvPath)) {
+                    Write-Host "CSV file not found: $csvPath" -ForegroundColor Red
+                    Pause-ForUser
+                    continue
+                }
+                
+                if ([string]::IsNullOrWhiteSpace($downloadDir)) {
+                    $downloadDir = Get-DownloadDirectory
+                }
+                
+                if (-not (Test-Path $downloadDir)) {
+                    Write-Host "Download directory not found: $downloadDir" -ForegroundColor Red
+                    Pause-ForUser
+                    continue
+                }
+                
+                try {
+                    $packages = Import-Csv -Path $csvPath -ErrorAction Stop
+                    $installCount = 0
+                    
+                    foreach ($pkg in $packages) {
+                        # Look for installer in the download directory
+                        $installerPattern = "*$($pkg.Id)*$($pkg.Available)*"
+                        $installer = Get-ChildItem -Path $downloadDir -Recurse -Filter "*.exe", "*.msi", "*.msix", "*.appxbundle" | 
+                                    Where-Object { $_.Name -like $installerPattern }
+                        
+                        if ($installer) {
+                            Write-Host "`nInstalling $($pkg.Name) $($pkg.Available)..." -ForegroundColor Cyan
+                            try {
+                                if ($installer.FullName.EndsWith('.msi')) {
+                                    Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$($installer.FullName)"" /qn /norestart" -Wait -NoNewWindow
+                                } else {
+                                    Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait -NoNewWindow
+                                }
+                                $installCount++
+                                Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                            }
+                            catch {
+                                Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                            }
+                        } else {
+                            Write-Host "`nInstaller not found for $($pkg.Name) $($pkg.Available)" -ForegroundColor Yellow
+                            Write-Host "Searched for: $installerPattern" -ForegroundColor Yellow
+                        }
+                    }
+                    
+                    if ($installCount -gt 0) {
+                        Write-Host "`nSuccessfully installed $installCount packages." -ForegroundColor Green
+                    } else {
+                        Write-Host "`nNo packages were installed." -ForegroundColor Yellow
+                    }
+                }
+                catch {
+                    Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+                }
+                
                 Pause-ForUser
             }
             '8' {
