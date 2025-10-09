@@ -1305,11 +1305,14 @@ function Show-MainMenu {
     Write-Host "`n=== System ===" -ForegroundColor Green
     Write-Host "9. Check winget version"
     Write-Host "10. View logs"
+
+    Write-Host "`n0. Exit"
 }
 
 #endregion
 
 #region Menu Action Functions
+{{ ... }}
 
 function Invoke-DownloadPendingUpdates {
     Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
