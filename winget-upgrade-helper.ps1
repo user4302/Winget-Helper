@@ -4,29 +4,52 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
-# Using direct winget.exe for package management
+# Check if running as administrator
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-# Winget path and availability check
-$wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+# Check if winget is installed
+$wingetPath = Get-Command winget -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 
-# Check if winget is available
-if (-not (Test-Path $wingetPath)) {
-    Write-Host "Error: winget is not installed or not found at $wingetPath" -ForegroundColor Red
-    Write-Host "Please install the App Installer from the Microsoft Store: https://www.microsoft.com/store/productId/9NBLGGH4NNS1" -ForegroundColor Yellow
+if (-not $wingetPath) {
+    Write-Host "Winget is not installed or not in the system PATH. Please install Winget first." -ForegroundColor Red
     exit 1
 }
 
-# Check if winget is working
-try {
-    $wingetVersion = & $wingetPath --version 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw "Winget command failed"
+# List of required modules
+$requiredModules = @('powershell-yaml')
+
+# Check for missing modules
+$missingModules = @()
+foreach ($module in $requiredModules) {
+    if (-not (Get-Module -ListAvailable -Name $module)) {
+        $missingModules += $module
     }
 }
-catch {
-    Write-Host "Error: winget is not working properly. Please make sure it's correctly installed." -ForegroundColor Red
-    Write-Host "Try running 'winget --version' in a new PowerShell window to check for issues." -ForegroundColor Yellow
-    exit 1
+
+# Install missing modules if any
+if ($missingModules.Count -gt 0) {
+    try {
+        Write-Host "Installing missing modules: $($missingModules -join ', ')" -ForegroundColor Yellow
+        Install-Module -Name $missingModules -Scope CurrentUser -Force -ErrorAction Stop
+        
+        # Import the modules after installation
+        foreach ($module in $requiredModules) {
+            try {
+                Import-Module $module -Force -ErrorAction Stop
+            }
+            catch {
+                Write-Host "Failed to import module $module : $_" -ForegroundColor Red
+                exit 1
+            }
+        }
+        Write-Host "Successfully installed and imported required modules." -ForegroundColor Green
+    }
+    catch {
+        Write-Host "Failed to install required modules: $_" -ForegroundColor Red
+        Write-Host "Please install the required modules manually by running:" -ForegroundColor Yellow
+        Write-Host "Install-Module -Name $($missingModules -join ', ') -Scope CurrentUser -Force" -ForegroundColor Cyan
+        exit 1
+    }
 }
 
 # Function to get available updates as objects
@@ -309,9 +332,15 @@ function Parse-WingetTextOutput {
             }
         }
     }
-    
     Write-Debug "Found $($updates.Count) updates"
     return $updates
+}
+
+# Function to check if running as administrator
+function Test-IsAdmin {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 # Function to install specific packages
@@ -326,9 +355,9 @@ function Install-SelectedPackages {
         return
     }
     
-    Write-Host "`nThe following packages will be upgraded:" -ForegroundColor Cyan
+    Write-Host "`nThe following packages will be installed/upgraded:" -ForegroundColor Cyan
     foreach ($pkg in $Packages) {
-        Write-Host "- $($pkg.RawLine)"
+        Write-Host "- $($pkg.Name) [$($pkg.InstallerType)] $($pkg.InstallerUrl)" -ForegroundColor White
     }
     
     $confirmation = Read-Host "`nProceed with installation? (Y/N)"
@@ -337,35 +366,117 @@ function Install-SelectedPackages {
         return
     }
     
-    # Install each selected package using winget upgrade command
     foreach ($pkg in $Packages) {
-        Write-Host "`nUpgrading $($pkg.RawLine)..." -ForegroundColor Cyan
+        $installerPath = $pkg.InstallerUrl
+        $installerType = $pkg.InstallerType.ToLower()
+        
+        Write-Host "`nInstalling $($pkg.Name)..." -ForegroundColor Cyan
+        Write-Host "Installer: $installerPath" -ForegroundColor Gray
+        Write-Host "Type: $installerType" -ForegroundColor Gray
         
         try {
-            # Extract the package identifier (first word in the line)
-            $packageId = ($pkg.RawLine -split '\s+', 2)[0]
+            # Check if running as admin
+            $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
             
-            # Run winget upgrade with the package identifier
-            $process = Start-Process -FilePath $wingetPath -ArgumentList @(
-                'upgrade',
-                $packageId,
-                '--silent',
-                '--accept-package-agreements',
-                '--accept-source-agreements',
-                '--disable-interactivity'
-            ) -NoNewWindow -Wait -PassThru
+            # Always use Start-Process with Verb = "runas" for elevation
+            $processArgs = @{
+                FilePath     = $null
+                ArgumentList = @()
+                Wait         = $true
+                NoNewWindow  = $false
+                PassThru     = $true
+                ErrorAction  = 'Stop'
+            }
+
+            switch -Wildcard ($installerType) {
+                "msi" {
+                    $processArgs.FilePath = "msiexec.exe"
+                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                "exe" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S", "/silent", "/verysilent", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                "msix" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "appx" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "appxbundle" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "nullsoft" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+                "inno" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/VERYSILENT", "/NORESTART")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+                "wix" {
+                    $processArgs.FilePath = "msiexec.exe"
+                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                default {
+                    Write-Host "Unsupported installer type: $installerType. Trying default silent installation..." -ForegroundColor Yellow
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+            }
             
-            if ($process.ExitCode -eq 0) {
-                Write-Host "Successfully upgraded $packageId" -ForegroundColor Green
+            Write-Host "Running: $($processArgs.FilePath) $($processArgs.ArgumentList -join ' ')" -ForegroundColor Gray
+            
+            # Start the process
+            $process = Start-Process @processArgs
+            $exitCode = $process.ExitCode
+            
+            if ($exitCode -eq 0 -or $exitCode -eq 3010) {
+                # 3010 is a common success code for reboots
+                Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                if ($exitCode -eq 3010) {
+                    Write-Host "A reboot is required to complete the installation." -ForegroundColor Yellow
+                }
             }
             else {
-                Write-Host "Failed to upgrade $packageId. Exit code: $($process.ExitCode)" -ForegroundColor Red
+                Write-Host "Installation failed with exit code: $exitCode" -ForegroundColor Red
+            }
+        }
+        catch [System.ComponentModel.Win32Exception] {
+            if ($_.Exception.NativeErrorCode -eq 740) {
+                # ERROR_ELEVATION_REQUIRED
+                Write-Host "`nAdministrator privileges are required to install $($pkg.Name)." -ForegroundColor Red
+                Write-Host "Please run this script as Administrator or provide admin credentials when prompted." -ForegroundColor Yellow
+                Write-Host "To install manually, run the following command in an elevated PowerShell window:" -ForegroundColor Yellow
+                Write-Host "Start-Process -FilePath `"$installerPath`" -Verb RunAs -ArgumentList `"$($processArgs.ArgumentList -join ' ')`"" -ForegroundColor Cyan
+            }
+            else {
+                Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                Write-Host "You may need to install this package manually." -ForegroundColor Yellow
             }
         }
         catch {
-            Write-Host "Error upgrading package: $_" -ForegroundColor Red
+            Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+            Write-Host "You may need to install this package manually." -ForegroundColor Yellow
         }
     }
+    
+    Write-Host "`nInstallation process completed." -ForegroundColor Green
 }
 
 # Function for interactive package selection
@@ -1177,9 +1288,9 @@ try {
                         foreach ($pattern in $searchPatterns) {
                             try {
                                 $installer = Get-ChildItem -Path $downloadDir -Filter $pattern -Recurse -ErrorAction Stop | 
-                                    Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
-                                    Sort-Object LastWriteTime -Descending | 
-                                    Select-Object -First 1
+                                Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
+                                Sort-Object LastWriteTime -Descending | 
+                                Select-Object -First 1
                                 
                                 if ($installer) { 
                                     Write-Host "Found installer: $($installer.FullName)" -ForegroundColor Green
@@ -1202,9 +1313,9 @@ try {
                             
                             foreach ($term in $searchTerms) {
                                 $installer = Get-ChildItem -Path $downloadDir -Filter "*$term*" -Recurse -ErrorAction SilentlyContinue | 
-                                    Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
-                                    Sort-Object LastWriteTime -Descending | 
-                                    Select-Object -First 1
+                                Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
+                                Sort-Object LastWriteTime -Descending | 
+                                Select-Object -First 1
                                 
                                 if ($installer) { 
                                     Write-Host "Found installer (relaxed search): $($installer.FullName)" -ForegroundColor Green
@@ -1224,43 +1335,100 @@ try {
                         # Install the package if we found an installer
                         Write-Host "`nInstalling $($pkg.Name) $($pkg.Available)..." -ForegroundColor Cyan
                         try {
-                            if ($installer.FullName.EndsWith('.msi')) {
-                                Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$($installer.FullName)"" /qn /norestart" -Wait -NoNewWindow
+                            $installerPath = $installer.FullName
+                            $installerType = if ($installer.Extension -eq '.msi') { 'msi' } 
+                            elseif ($installer.Extension -eq '.exe') { 'exe' }
+                            else { 'unknown' }
+
+                            # Check if we're running as admin
+                            $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+                            # Initialize process parameters
+                            $processArgs = @{
+                                Wait = $true
+                                PassThru = $true
+                                ErrorAction = 'Stop'
+                                WorkingDirectory = $installer.DirectoryName
                             }
-                            else {
-                                Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait -NoNewWindow
+
+                            # Configure arguments based on installer type
+                            switch ($installerType) {
+                                'msi' {
+                                    $processArgs.FilePath = 'msiexec.exe'
+                                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                                    
+                                    # MSI always requires elevation
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
+                                'exe' {
+                                    $processArgs.FilePath = $installerPath
+                                    $processArgs.ArgumentList = @("/S")
+                                    # Don't force elevation for EXE, let the installer request it if needed
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
+                                default {
+                                    $processArgs.FilePath = $installerPath
+                                    $processArgs.ArgumentList = @()
+                                    # Try with elevation for unknown types
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
                             }
-                            $installCount++
-                            Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+
+                            try {
+                                Write-Host "Running: $($processArgs.FilePath) $($processArgs.ArgumentList -join ' ')" -ForegroundColor Gray
+                                $process = Start-Process @processArgs
+                                $exitCode = $process.ExitCode
+
+                                if ($exitCode -eq 0 -or $exitCode -eq 3010) {
+                                    Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                                    if ($exitCode -eq 3010) {
+                                        Write-Host "A reboot is required to complete the installation." -ForegroundColor Yellow
+                                    }
+                                    $installCount++
+                                } else {
+                                    Write-Host "Installation failed with exit code: $exitCode" -ForegroundColor Red
+                                }
+                            }
+                            catch [System.ComponentModel.Win32Exception] {
+                                if ($_.Exception.NativeErrorCode -eq 740) {
+                                    Write-Host "Installation requires elevation. Please run this script as Administrator." -ForegroundColor Red
+                                } else {
+                                    throw $_
+                                }
+                            }
                         }
                         catch {
                             Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                            if ($_.Exception.InnerException) {
+                                Write-Host "Inner exception: $($_.Exception.InnerException.Message)" -ForegroundColor Red
+                            }
+                            View-Logs
+                            Pause-ForUser
+                            continue
                         }
                     }
-                    
-                    Write-Host "`nInstallation complete. Successfully installed $installCount package(s)." -ForegroundColor Green
                 }
                 catch {
                     Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+                    Pause-ForUser
                 }
-                
-                Pause-ForUser
-                
-                # Show winget version and system info after installation
-                Write-Host "`n=== System Information ===" -ForegroundColor Yellow
-                Write-Host "Winget Version: $(& $wingetPath --version 2>&1 | Out-String)" -ForegroundColor Cyan
-                
-                # Check for admin rights
-                $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-                Write-Host "Running as Administrator: $isAdmin" -ForegroundColor Cyan
-                
-                Pause-ForUser
             }
             '9' {
                 # View logs
                 View-Logs
                 Pause-ForUser
-                continue
             }
             default {
                 if ($selection -ne '0') {
@@ -1268,11 +1436,15 @@ try {
                 }
             }
         }
-    } while ($running)    
+    } while ($running)
+    
     Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
 }
 catch {
     Write-Host "`nAn error occurred: $_" -ForegroundColor Red
+    if ($_.Exception.InnerException) {
+        Write-Host "Inner exception: $($_.Exception.InnerException.Message)" -ForegroundColor Red
+    }
     Pause-ForUser
     exit 1
 }
