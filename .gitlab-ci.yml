@@ -10,9 +10,13 @@ variables:
 before_script: &git_setup
   - apk add --no-cache git curl jq openssh
   - mkdir -p ~/.ssh
-  - echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+  - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+  - chmod 700 ~/.ssh
   - chmod 600 ~/.ssh/id_ed25519
-  - ssh-keyscan gitlab.com >> ~/.ssh/known_hosts
+  - eval $(ssh-agent -s)
+  - ssh-add ~/.ssh/id_ed25519
+  - echo -e "Host gitlab.com\n\tStrictHostKeyChecking no\n" >> ~/.ssh/config
+  - ssh-keyscan -t rsa,ed25519 gitlab.com >> ~/.ssh/known_hosts
   - git config --global user.name "GitLab CI"
   - git config --global user.email "gitlab@example.com"
   - git remote set-url origin "git@gitlab.com:user4302_Projects/coding/powershell/winget-upgrade-helper.git"
