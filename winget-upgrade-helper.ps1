@@ -343,7 +343,7 @@ function Test-IsAdmin {
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Function to install specific packages using winget
+# Function to install specific packages
 function Install-SelectedPackages {
     param(
         [Parameter(Mandatory = $true)]
@@ -355,61 +355,50 @@ function Install-SelectedPackages {
         return
     }
     
-    Write-Host "`nThe following packages will be upgraded:" -ForegroundColor Cyan
+    Write-Host "`nThe following packages will be installed/upgraded:" -ForegroundColor Cyan
     foreach ($pkg in $Packages) {
-        Write-Host "- $($pkg.Name) ($($pkg.Id)) from $($pkg.Version) to $($pkg.Available)" -ForegroundColor White
+        Write-Host "- $($pkg.Name) [$($pkg.InstallerType)] $($pkg.InstallerUrl)" -ForegroundColor White
     }
     
-    $confirmation = Read-Host "`nProceed with upgrade? (Y/N)"
+    $confirmation = Read-Host "`nProceed with installation? (Y/N)"
     if ($confirmation -ne 'Y' -and $confirmation -ne 'y') {
-        Write-Host "Upgrade cancelled." -ForegroundColor Yellow
+        Write-Host "Installation cancelled." -ForegroundColor Yellow
         return
     }
     
-    $successCount = 0
-    $failCount = 0
-    
     foreach ($pkg in $Packages) {
-        Write-Host "`nUpgrading $($pkg.Name) ($($pkg.Id))..." -ForegroundColor Cyan
+        $installerPath = $pkg.InstallerUrl
+        $installerType = $pkg.InstallerType.ToLower()
+        
+        Write-Host "`nInstalling $($pkg.Name)..." -ForegroundColor Cyan
+        Write-Host "Installer: $installerPath" -ForegroundColor Gray
+        Write-Host "Type: $installerType" -ForegroundColor Gray
         
         try {
             # Check if running as admin
             $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
             
-            # Build the winget command
+            # Always use Start-Process with Verb = "runas" for elevation
             $processArgs = @{
-                FilePath     = $wingetPath
-                ArgumentList = @("upgrade", "--id", $pkg.Id, "--exact", "--silent", "--accept-source-agreements")
+                FilePath     = $null
+                ArgumentList = @()
                 Wait         = $true
                 NoNewWindow  = $false
                 PassThru     = $true
                 ErrorAction  = 'Stop'
             }
-            
-            # Add elevation if not admin
-            if (-not $isAdmin) {
-                $processArgs.Verb = "runas"
-            }
-            
-            Write-Host "Running: winget $($processArgs.ArgumentList -join ' ')" -ForegroundColor Gray
-            
-            # Start the process
-            $process = Start-Process @processArgs
-            $exitCode = $process.ExitCode
-            
-            if ($exitCode -eq 0) {
-                Write-Host "Successfully upgraded $($pkg.Name) to version $($pkg.Available)" -ForegroundColor Green
-                $successCount++
-            }
-            elseif ($exitCode -eq 17002) {
-                # Winget returns 17002 when the package is already at the latest version
-                Write-Host "$($pkg.Name) is already at the latest version." -ForegroundColor Yellow
-                $successCount++
-            }
-            else {
-                Write-Host "Upgrade failed with exit code: $exitCode" -ForegroundColor Red
-                $failCount++
-            }
+
+            switch -Wildcard ($installerType) {
+                "msi" {
+                    $processArgs.FilePath = "msiexec.exe"
+                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                "exe" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S", "/silent", "/verysilent", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
                 "msix" {
                     $processArgs.FilePath = "powershell.exe"
                     $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
