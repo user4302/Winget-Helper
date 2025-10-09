@@ -5,16 +5,91 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2025-10-10
 
 ### Added
+- Offline package installation from CSV
+- Support for multiple installer types:
+  - MSI packages with silent installation
+  - EXE installers with automatic silent switch detection
+  - NSIS (Nullsoft) installers
+  - Inno Setup installers
+  - MSIX/APPX packages
+  - ZIP file extraction
+- Automatic installer type detection
+- Admin rights verification for system-level installations
+- Improved CSV handling with better path resolution
+- Package installation preview
+- Detailed installation progress reporting
+- Support for winget export format
+- Automatic handling of duplicate packages
+- Better error handling for failed installations
 
-- Added one-line installer script (`install.ps1`)
-- Added `uninstall.ps1` script for clean removal
-- Added `wuh.cmd` wrapper for easier command-line access
-- Added support for environment variable configuration
-- Added command-line argument support
-- Added automatic execution policy bypass in install script
+### Changed
+- Completely redesigned installer engine
+- Improved silent installation parameters
+- Enhanced error messages and debugging information
+- Better handling of different package formats
+- Optimized package directory structure
+- Improved user feedback during installation
+- More robust path handling
+- Streamlined package processing
+
+### Fixed
+- Fixed issues with silent installation
+- Resolved path resolution problems
+- Fixed package detection in subdirectories
+- Improved error handling for missing files
+- Fixed issues with special characters in paths
+- Resolved problems with admin elevation
+- Fixed package version comparison
+- Improved handling of failed installations
+
+## [0.3.0] - 2025-10-10
+
+### Added
+- Comprehensive logging system with file and console output
+- Log rotation with 30-day retention
+- CSV import/export functionality
+- Offline installer download support
+- Batch processing capability
+- Admin privilege checking and elevation
+- Progress indicators for long-running operations
+- Color-coded console output
+- Interactive and non-interactive modes
+- Paged output for long lists
+- Input validation and sanitization
+- Function documentation
+- View logs directly from the application
+
+### Changed
+- Completely restructured script with modular function-based design
+- Improved menu system with clear sections
+- Enhanced error messages and status updates
+- Better package selection logic
+- Improved path handling for different environments
+- Consistent naming conventions
+- Removed duplicate code
+- Improved performance for large package lists
+
+### Fixed
+- Fixed string comparison issues
+- Fixed log file viewing functionality
+- Fixed package selection logic
+- Improved error handling for missing dependencies
+- Fixed various edge cases in package management
+
+## [0.2.0] - 2023-11-15
+
+### Added
+- One-line installer script (`install.ps1`)
+- `uninstall.ps1` script for clean removal
+- `wuh.cmd` wrapper for easier command-line access
+- Support for environment variable configuration
+- Command-line argument support
+- Automatic execution policy bypass in install script
+
+### Changed
 - Removed administrator requirements for installation
 - Changed installation directory to `%LOCALAPPDATA%\winget-upgrade-helper`
 

@@ -1,24 +1,51 @@
 # Winget Upgrade Helper
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](CHANGELOG.md)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A powerful PowerShell script to help manage Windows package updates using winget with an intuitive interface and advanced features.
+A powerful PowerShell script to help manage Windows package updates using winget with an intuitive interface and advanced features. This tool simplifies package management with a user-friendly menu system, batch operations, and comprehensive logging.
 
-## Features
+## ✨ Features
 
+### Core Functionality
 - ✅ Check for available updates across all sources
 - 📋 List updates in a clean, readable table format
-- 🔍 Filter updates by source (winget, Microsoft Store, etc.)
-- ⚡ Install all updates or specific updates
+- ⚡ Install updates individually or in batches
+- 💾 Export/import update lists via CSV
+- 📥 Download and install offline packages
+
+### Package Installation
+- 🛠️ Supports multiple installer types:
+  - MSI packages with silent installation
+  - EXE installers with automatic silent switch detection
+  - NSIS (Nullsoft) installers
+  - Inno Setup installers
+  - MSIX/APPX packages
+  - ZIP file extraction
+- 🔄 Automatic installer type detection
+- 🔒 Admin rights verification for system-level installations
+- 📦 Batch processing of multiple packages
+
+### Enhanced Experience
+- 🎨 Color-coded console output
+- 📊 Progress indicators for long operations
+- 🔍 Search and filter packages
+- 📝 Comprehensive logging system
+- 🔄 Automatic log rotation (30-day retention)
+- 🔒 Admin privilege detection and handling
+- 📋 Package installation preview
+- 📊 Detailed installation progress reporting
+
+### Advanced Features
+- 🖥️ Both interactive and non-interactive modes
+- 📁 Customizable download and installation directories
+- 📋 CSV import/export for batch operations
+- 🔍 Detailed package information and version comparison
 - 🎯 Interactive mode for selecting updates to install
-- 📊 Detailed update summary and statistics
-- 💾 Export/Import update lists via CSV files
-- 🔄 Batch process multiple package installations
-- 🔍 Search and download packages directly
-- 📁 Organized package storage with automatic directory structure
+- 📊 Version comparison and management
 - 🛡️ Safety features like `-WhatIf` and `-Force` parameters
-- 📝 Comprehensive logging and error handling
-- 🚀 Improved winget command execution and output parsing
+- 📝 Comprehensive error handling and recovery
+- 🚀 Optimized performance for large package lists
 
 ### Prerequisites
 
