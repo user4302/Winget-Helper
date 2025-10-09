@@ -1298,17 +1298,217 @@ function Show-MainMenu {
     # Management section
     Write-Host "`n=== Management ===" -ForegroundColor Green
     Write-Host "6. Export updates to CSV"
-    Write-Host "7. Download using CSV"
-    Write-Host "8. Import updates from CSV"
-    Write-Host "9. Install offline packages from CSV"
+    Write-Host "7. Download and install from CSV"
+    Write-Host "8. Install offline packages from CSV"
     
     # System section
     Write-Host "`n=== System ===" -ForegroundColor Green
-    Write-Host "10. Check winget version"
-    Write-Host "11. View logs"
-    
-    Write-Host "`n0. Quit" -ForegroundColor Red
+    Write-Host "9. Check winget version"
+    Write-Host "10. View logs"
 }
+
+#endregion
+
+#region Menu Action Functions
+
+function Invoke-DownloadPendingUpdates {
+    Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
+    $updates = Get-AvailableUpdates
+    
+    if ($updates.Count -eq 0) {
+        Write-Host "No updates available to download." -ForegroundColor Yellow
+        return
+    }
+    
+    Write-Host "`nFound $($updates.Count) available updates:" -ForegroundColor Cyan
+    foreach ($_ in $updates) {
+        Write-Host "- $($_.Name) ($($_.Id)) - $($_.Version) -> $($_.Available)" -ForegroundColor White
+    }
+    
+    $selectedUpdates = $updates | Out-GridView -Title "Select packages to download" -PassThru
+    
+    if ($selectedUpdates -and $selectedUpdates.Count -gt 0) {
+        $downloadDir = Get-DownloadDirectory
+        if ($downloadDir) {
+            $upgradesList = $selectedUpdates | ForEach-Object {
+                [PSCustomObject]@{
+                    Id        = $_.Id.Trim()
+                    Name      = $_.Name.Trim()
+                    Version   = $_.Version.Trim()
+                    Available = $_.Available.Trim()
+                    Source    = $_.Source.Trim()
+                    Selected  = $false
+                }
+            }
+            
+            if ($upgradesList.Count -gt 0) {
+                Download-OfflineInstallers -Packages $upgradesList -BaseDownloadDirectory $downloadDir
+            } else {
+                Write-Host "No valid packages selected for download." -ForegroundColor Yellow
+            }
+        }
+    }
+    else {
+        Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+    }
+}
+
+function Invoke-InstallOfflinePackagesFromCsv {
+    Write-Host "`n=== Install Offline Packages from CSV ===" -ForegroundColor Yellow
+    $csvPath = Read-Host "Enter path to CSV file with offline installers"
+    if (-not [string]::IsNullOrWhiteSpace($csvPath)) {
+        Install-OfflinePackages -CsvPath $csvPath
+    }
+    else {
+        Write-Host "No CSV file path provided." -ForegroundColor Yellow
+    }
+}
+
+function Invoke-CheckWingetVersion {
+    try {
+        $version = & $script:wingetPath --version 2>&1
+        Write-Host "`nWinget version: $version" -ForegroundColor Green
+    }
+    catch {
+        Write-Host "`nFailed to get winget version: $_" -ForegroundColor Red
+    }
+}
+
+function Invoke-ImportUpdatesFromCsv {
+    Write-Host "`n=== Import Updates from CSV ===" -ForegroundColor Yellow
+    $inputPath = Read-Host "Enter path to CSV file or directory containing CSV files"
+    
+    if ([string]::IsNullOrWhiteSpace($inputPath)) {
+        Write-Host "No path provided. Operation cancelled." -ForegroundColor Yellow
+        return
+    }
+    
+    # Check if the path is a directory
+    if (Test-Path -Path $inputPath -PathType Container) {
+        # Get all CSV files in the directory
+        $csvFiles = Get-ChildItem -Path $inputPath -Filter "*.csv" -File | Select-Object -ExpandProperty FullName
+        
+        if ($csvFiles.Count -eq 0) {
+            Write-Host "No CSV files found in directory: $inputPath" -ForegroundColor Yellow
+            return
+        }
+        
+        if ($csvFiles.Count -eq 1) {
+            $csvPath = $csvFiles[0]
+            Write-Host "Using CSV file: $csvPath" -ForegroundColor Cyan
+        }
+        else {
+            # Let user select a file if multiple CSVs found
+            Write-Host "`nMultiple CSV files found. Please select one:" -ForegroundColor Yellow
+            for ($i = 0; $i -lt $csvFiles.Count; $i++) {
+                Write-Host "$($i + 1). $($csvFiles[$i])" -ForegroundColor Cyan
+            }
+            
+            $selectedIndex = Read-Host "`nEnter the number of the file to use"
+            if (-not [int]::TryParse($selectedIndex, [ref]$null) -or 
+                [int]$selectedIndex -lt 1 -or 
+                [int]$selectedIndex -gt $csvFiles.Count) {
+                Write-Host "Invalid selection. Operation cancelled." -ForegroundColor Red
+                return
+            }
+            
+            $csvPath = $csvFiles[[int]$selectedIndex - 1]
+        }
+    }
+    else {
+        # Use the provided path directly
+        $csvPath = $inputPath
+    }
+    
+    # Final check if the file exists
+    if (-not (Test-Path -Path $csvPath -PathType Leaf)) {
+        Write-Host "CSV file not found: $csvPath" -ForegroundColor Red
+        return
+    }
+    
+    try {
+        $packages = Import-Csv -Path $csvPath -ErrorAction Stop
+        
+        if ($packages.Count -eq 0) {
+            Write-Host "No packages found in the CSV file." -ForegroundColor Yellow
+            return
+        }
+        
+        # Check for required columns
+        $requiredColumns = @('Id', 'Name', 'Version', 'Available')
+        $csvColumns = ($packages | Get-Member -MemberType NoteProperty).Name
+        $missingColumns = $requiredColumns | Where-Object { $_ -notin $csvColumns }
+        
+        if ($missingColumns) {
+            Write-Host "CSV file is missing required columns: $($missingColumns -join ', ')" -ForegroundColor Red
+            return
+        }
+        
+        Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
+        $packages | Select-Object -First 5 | Format-Table -AutoSize
+        if ($packages.Count -gt 5) {
+            Write-Host "... and $($packages.Count - 5) more packages" -ForegroundColor Gray
+        }
+        
+        $confirm = Read-Host "`nDo you want to install these packages? (Y/N)"
+        if ($confirm -ne 'Y' -and $confirm -ne 'y') {
+            Write-Host "Installation cancelled by user." -ForegroundColor Yellow
+            return
+        }
+        
+        $successCount = 0
+        $failCount = 0
+        
+        foreach ($pkg in $packages) {
+            try {
+                Write-Host "`nInstalling $($pkg.Name) ($($pkg.Id))..." -ForegroundColor Cyan
+                
+                # Build the winget install command
+                $installArgs = @(
+                    "install",
+                    "--id", $pkg.Id,
+                    "--exact",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements"
+                )
+                
+                if (-not [string]::IsNullOrWhiteSpace($pkg.Available)) {
+                    $installArgs += "--version"
+                    $installArgs += $pkg.Available
+                }
+                
+                $process = Start-Process -FilePath "winget" -ArgumentList $installArgs -NoNewWindow -Wait -PassThru
+                
+                if ($process.ExitCode -eq 0) {
+                    Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                    $successCount++
+                } else {
+                    Write-Host "Failed to install $($pkg.Name) (Exit code: $($process.ExitCode))" -ForegroundColor Red
+                    $failCount++
+                }
+            }
+            catch {
+                Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                $failCount++
+            }
+        }
+        
+        # Show summary
+        Write-Host "`n=== Installation Summary ===" -ForegroundColor Cyan
+        Write-Host "Successfully installed: $successCount" -ForegroundColor Green
+        if ($failCount -gt 0) {
+            Write-Host "Failed to install: $failCount" -ForegroundColor Red
+        }
+    }
+    catch {
+        Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+        if ($_.Exception -is [System.IO.IOException]) {
+            Write-Host "The file might be in use by another process." -ForegroundColor Yellow
+        }
+    }
+}
+
+#endregion
 
 # Main script execution
 $running = $true
@@ -1316,103 +1516,22 @@ try {
     do {
         Show-MainMenu
         $selection = Read-Host "`nPlease make a selection (0-11)"
-        
+
         # Clear any existing errors
         $Error.Clear()
-        
+
         switch ($selection) {
             '0' { $running = $false }  # Quit
             '1' { Invoke-ListAvailableUpdates; Pause-ForUser }
             '2' { Invoke-InstallSpecificUpdates; Pause-ForUser }
             '3' { Invoke-InstallAllUpdates; Pause-ForUser }
-            '4' { 
-                # Download pending updates
-                Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
-                $updates = Get-AvailableUpdates
-                
-                if ($updates.Count -eq 0) {
-                    Write-Host "No updates available to download." -ForegroundColor Yellow
-                    Pause-ForUser
-                    continue
-                }
-                
-                Write-Host "`nAvailable updates:" -ForegroundColor Cyan
-                $updates | ForEach-Object { 
-                    Write-Host "- $($_.Name) ($($_.Id)) - $($_.Version) -> $($_.Available)" -ForegroundColor White
-                }
-                
-                $selectedUpdates = $updates | Out-GridView -Title "Select packages to download" -PassThru
-                
-                if ($selectedUpdates -and $selectedUpdates.Count -gt 0) {
-                    $downloadDir = Get-DownloadDirectory
-                    if ($downloadDir) {
-                        # Convert selected updates to the expected format
-                        $upgradesList = @()
-                        foreach ($selected in $selectedUpdates) {
-                            $upgradesList += [PSCustomObject]@{
-                                Id        = $selected.Id.Trim()
-                                Name      = $selected.Name.Trim()
-                                Version   = $selected.Version.Trim()
-                                Available = $selected.Available.Trim()
-                                Source    = $selected.Source.Trim()
-                                Selected  = $false
-                            }
-                        }
-                        
-                        if ($upgradesList.Count -gt 0) {
-                            Download-OfflineInstallers -Packages $upgradesList -BaseDownloadDirectory $downloadDir
-                        }
-                        else {
-                            Write-Host "No valid packages selected for download." -ForegroundColor Yellow
-                        }
-                    }
-                }
-                else {
-                    Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
-                }
-                Pause-ForUser 
-            }
-            '5' { 
-                Write-Host "`n=== Search and Download Package ===" -ForegroundColor Yellow
-                Invoke-SearchAndDownloadPackage
-                Pause-ForUser 
-            }
-            '6' { 
-                Invoke-ExportUpdatesToCsv
-                Pause-ForUser 
-            }
-            '7' { 
-                Invoke-DownloadUsingCsv 
-                Pause-ForUser 
-            }
-            '8' { 
-                Invoke-ImportUpdatesFromCsv
-                Pause-ForUser 
-            }
-            '9' { 
-                # Install offline packages from CSV
-                Write-Host "`n=== Install Offline Packages from CSV ===" -ForegroundColor Yellow
-                $csvPath = Read-Host "Enter path to CSV file with offline installers"
-                if (-not [string]::IsNullOrWhiteSpace($csvPath)) {
-                    Install-OfflinePackages -CsvPath $csvPath
-                }
-                else {
-                    Write-Host "No CSV file path provided." -ForegroundColor Yellow
-                }
-                Pause-ForUser 
-            }
-            '10' { 
-                # Check winget version
-                try {
-                    $version = & $script:wingetPath --version 2>&1
-                    Write-Host "`nWinget version: $version" -ForegroundColor Green
-                }
-                catch {
-                    Write-Host "`nFailed to get winget version: $_" -ForegroundColor Red
-                }
-                Pause-ForUser 
-            }
-            '11' { Invoke-ViewLogs; Pause-ForUser }
+            '4' { Invoke-DownloadPendingUpdates; Pause-ForUser }
+            '5' { Invoke-SearchAndDownloadPackage; Pause-ForUser }
+            '6' { Invoke-ExportUpdatesToCsv; Pause-ForUser }
+            '7' { Invoke-DownloadUsingCsv; Pause-ForUser }
+            '8' { Invoke-InstallOfflinePackagesFromCsv; Pause-ForUser }
+            '9' { Invoke-CheckWingetVersion; Pause-ForUser }
+            '10' { Invoke-ViewLogs; Pause-ForUser }
             default {
                 Write-Host "Invalid selection. Please try again." -ForegroundColor Red
                 Start-Sleep -Seconds 1
