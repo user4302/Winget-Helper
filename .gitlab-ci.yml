@@ -1,18 +1,19 @@
 # CI/CD configuration for Winget Upgrade Helper
-# This pipeline will create releases when the VERSION file changes
+# This pipeline will run on every push to the default branch
+
+# Workflow rules must be at the top level
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_TAG
+
 stages:
   - release
   - deploy
 
 variables:
   VERSION_FILE: VERSION
-
-# This makes the pipeline run on every push to the default branch
-workflow:
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-    - if: $CI_COMMIT_TAG
 
 before_script: &git_setup
   - apk add --no-cache git curl jq
