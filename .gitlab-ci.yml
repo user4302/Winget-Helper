@@ -44,7 +44,6 @@ create_release:
       
       # Create release directory and copy files
       mkdir -p release
-      cp winget-upgrade-helper.ps1 release/wuh.ps1
       cp install.ps1 release/
       
       # Get changelog section
@@ -52,19 +51,18 @@ create_release:
       
       # Upload the script files
       for file in wuh.ps1 install.ps1; do
-        curl --header "PRIVATE-TOKEN: $GITLAB_ACCESS_TOKEN" \
+        curl --header "PRIVATE-TOKEN: $gitlab_ci_deploy_key" \
              --upload-file "release/$file" \
              "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/winget-upgrade-helper/$VERSION/$file"
       done
       
       # Create release
-      curl --header "PRIVATE-TOKEN: $GITLAB_ACCESS_TOKEN" \
+      curl --header "PRIVATE-TOKEN: $gitlab_ci_deploy_key" \
            --header "Content-Type: application/json" \
            --data '{
              "name": "Version '"$VERSION"'",
              "tag_name": "v'"$VERSION"'",
              "description": "'"${CHANGELOG_SECTION//$'\n'/\\n}'"'",
-             "ref": "main",
              "assets": {
                "links": [
                  {
