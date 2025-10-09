@@ -4,29 +4,52 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
-# Using direct winget.exe for package management
+# Check if running as administrator
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-# Winget path and availability check
-$wingetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+# Check if winget is installed
+$wingetPath = Get-Command winget -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 
-# Check if winget is available
-if (-not (Test-Path $wingetPath)) {
-    Write-Host "Error: winget is not installed or not found at $wingetPath" -ForegroundColor Red
-    Write-Host "Please install the App Installer from the Microsoft Store: https://www.microsoft.com/store/productId/9NBLGGH4NNS1" -ForegroundColor Yellow
+if (-not $wingetPath) {
+    Write-Host "Winget is not installed or not in the system PATH. Please install Winget first." -ForegroundColor Red
     exit 1
 }
 
-# Check if winget is working
-try {
-    $wingetVersion = & $wingetPath --version 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw "Winget command failed"
+# List of required modules
+$requiredModules = @('powershell-yaml')
+
+# Check for missing modules
+$missingModules = @()
+foreach ($module in $requiredModules) {
+    if (-not (Get-Module -ListAvailable -Name $module)) {
+        $missingModules += $module
     }
 }
-catch {
-    Write-Host "Error: winget is not working properly. Please make sure it's correctly installed." -ForegroundColor Red
-    Write-Host "Try running 'winget --version' in a new PowerShell window to check for issues." -ForegroundColor Yellow
-    exit 1
+
+# Install missing modules if any
+if ($missingModules.Count -gt 0) {
+    try {
+        Write-Host "Installing missing modules: $($missingModules -join ', ')" -ForegroundColor Yellow
+        Install-Module -Name $missingModules -Scope CurrentUser -Force -ErrorAction Stop
+        
+        # Import the modules after installation
+        foreach ($module in $requiredModules) {
+            try {
+                Import-Module $module -Force -ErrorAction Stop
+            }
+            catch {
+                Write-Host "Failed to import module $module : $_" -ForegroundColor Red
+                exit 1
+            }
+        }
+        Write-Host "Successfully installed and imported required modules." -ForegroundColor Green
+    }
+    catch {
+        Write-Host "Failed to install required modules: $_" -ForegroundColor Red
+        Write-Host "Please install the required modules manually by running:" -ForegroundColor Yellow
+        Write-Host "Install-Module -Name $($missingModules -join ', ') -Scope CurrentUser -Force" -ForegroundColor Cyan
+        exit 1
+    }
 }
 
 # Function to get available updates as objects
@@ -65,7 +88,8 @@ function Get-AvailableUpdates {
                     return $updates
                 }
             }
-        } catch {
+        }
+        catch {
             Write-Debug "JSON output not available, falling back to text parsing"
         }
         
@@ -102,11 +126,11 @@ function Get-AvailableUpdates {
                 
                 if ($parts.Count -ge 5) {
                     # Reconstruct the name from all parts except the last 4 (ID, Version, Available, Source)
-                    $name = $parts[0..($parts.Count-5)] -join ' '
-                    $id = $parts[$parts.Count-4]
-                    $version = $parts[$parts.Count-3]
-                    $available = $parts[$parts.Count-2]
-                    $source = $parts[$parts.Count-1]
+                    $name = $parts[0..($parts.Count - 5)] -join ' '
+                    $id = $parts[$parts.Count - 4]
+                    $version = $parts[$parts.Count - 3]
+                    $available = $parts[$parts.Count - 2]
+                    $source = $parts[$parts.Count - 1]
                     
                     $updates += [PSCustomObject]@{
                         Name      = $name.Trim()
@@ -145,11 +169,11 @@ function Get-AvailableUpdates {
                     $parts = $trimmed -split '\s{2,}'
                     
                     if ($parts.Count -ge 5) {
-                        $name = $parts[0..($parts.Count-5)] -join ' '
-                        $id = $parts[$parts.Count-4]
-                        $version = $parts[$parts.Count-3]
-                        $available = $parts[$parts.Count-2]
-                        $source = $parts[$parts.Count-1]
+                        $name = $parts[0..($parts.Count - 5)] -join ' '
+                        $id = $parts[$parts.Count - 4]
+                        $version = $parts[$parts.Count - 3]
+                        $available = $parts[$parts.Count - 2]
+                        $source = $parts[$parts.Count - 1]
                         
                         $updates += [PSCustomObject]@{
                             Name      = $name.Trim()
@@ -172,16 +196,19 @@ function Get-AvailableUpdates {
             
             if (-not [string]::IsNullOrWhiteSpace($installed) -and $installed -notmatch 'No installed package found') {
                 Write-Host "Found installed packages but no updates available." -ForegroundColor Green
-            } else {
+            }
+            else {
                 Write-Host "No installed packages found or unable to determine updates." -ForegroundColor Yellow
             }
-        } else {
+        }
+        else {
             Write-Host "Found $($updates.Count) available updates." -ForegroundColor Green
         }
         
         return $updates
         
-    } catch {
+    }
+    catch {
         Write-Host "Error retrieving updates: $_" -ForegroundColor Red
         if ($output) {
             Write-Host "Command output was: $output" -ForegroundColor Yellow
@@ -305,9 +332,15 @@ function Parse-WingetTextOutput {
             }
         }
     }
-    
     Write-Debug "Found $($updates.Count) updates"
     return $updates
+}
+
+# Function to check if running as administrator
+function Test-IsAdmin {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 # Function to install specific packages
@@ -322,9 +355,9 @@ function Install-SelectedPackages {
         return
     }
     
-    Write-Host "`nThe following packages will be upgraded:" -ForegroundColor Cyan
+    Write-Host "`nThe following packages will be installed/upgraded:" -ForegroundColor Cyan
     foreach ($pkg in $Packages) {
-        Write-Host "- $($pkg.RawLine)"
+        Write-Host "- $($pkg.Name) [$($pkg.InstallerType)] $($pkg.InstallerUrl)" -ForegroundColor White
     }
     
     $confirmation = Read-Host "`nProceed with installation? (Y/N)"
@@ -333,35 +366,117 @@ function Install-SelectedPackages {
         return
     }
     
-    # Install each selected package using winget upgrade command
     foreach ($pkg in $Packages) {
-        Write-Host "`nUpgrading $($pkg.RawLine)..." -ForegroundColor Cyan
+        $installerPath = $pkg.InstallerUrl
+        $installerType = $pkg.InstallerType.ToLower()
+        
+        Write-Host "`nInstalling $($pkg.Name)..." -ForegroundColor Cyan
+        Write-Host "Installer: $installerPath" -ForegroundColor Gray
+        Write-Host "Type: $installerType" -ForegroundColor Gray
         
         try {
-            # Extract the package identifier (first word in the line)
-            $packageId = ($pkg.RawLine -split '\s+', 2)[0]
+            # Check if running as admin
+            $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
             
-            # Run winget upgrade with the package identifier
-            $process = Start-Process -FilePath $wingetPath -ArgumentList @(
-                'upgrade',
-                $packageId,
-                '--silent',
-                '--accept-package-agreements',
-                '--accept-source-agreements',
-                '--disable-interactivity'
-            ) -NoNewWindow -Wait -PassThru
+            # Always use Start-Process with Verb = "runas" for elevation
+            $processArgs = @{
+                FilePath     = $null
+                ArgumentList = @()
+                Wait         = $true
+                NoNewWindow  = $false
+                PassThru     = $true
+                ErrorAction  = 'Stop'
+            }
+
+            switch -Wildcard ($installerType) {
+                "msi" {
+                    $processArgs.FilePath = "msiexec.exe"
+                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                "exe" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S", "/silent", "/verysilent", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                "msix" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "appx" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "appxbundle" {
+                    $processArgs.FilePath = "powershell.exe"
+                    $processArgs.ArgumentList = @("-NoProfile", "-Command", "Add-AppxPackage -Path `"$installerPath`" -ForceApplicationShutdown")
+                    $processArgs.Verb = "runas"
+                }
+                "nullsoft" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+                "inno" {
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/VERYSILENT", "/NORESTART")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+                "wix" {
+                    $processArgs.FilePath = "msiexec.exe"
+                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                    $processArgs.Verb = "runas"
+                }
+                default {
+                    Write-Host "Unsupported installer type: $installerType. Trying default silent installation..." -ForegroundColor Yellow
+                    $processArgs.FilePath = $installerPath
+                    $processArgs.ArgumentList = @("/S")
+                    $processArgs.WorkingDirectory = Split-Path $installerPath -Parent
+                    $processArgs.Verb = "runas"
+                }
+            }
             
-            if ($process.ExitCode -eq 0) {
-                Write-Host "Successfully upgraded $packageId" -ForegroundColor Green
+            Write-Host "Running: $($processArgs.FilePath) $($processArgs.ArgumentList -join ' ')" -ForegroundColor Gray
+            
+            # Start the process
+            $process = Start-Process @processArgs
+            $exitCode = $process.ExitCode
+            
+            if ($exitCode -eq 0 -or $exitCode -eq 3010) {
+                # 3010 is a common success code for reboots
+                Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                if ($exitCode -eq 3010) {
+                    Write-Host "A reboot is required to complete the installation." -ForegroundColor Yellow
+                }
             }
             else {
-                Write-Host "Failed to upgrade $packageId. Exit code: $($process.ExitCode)" -ForegroundColor Red
+                Write-Host "Installation failed with exit code: $exitCode" -ForegroundColor Red
+            }
+        }
+        catch [System.ComponentModel.Win32Exception] {
+            if ($_.Exception.NativeErrorCode -eq 740) {
+                # ERROR_ELEVATION_REQUIRED
+                Write-Host "`nAdministrator privileges are required to install $($pkg.Name)." -ForegroundColor Red
+                Write-Host "Please run this script as Administrator or provide admin credentials when prompted." -ForegroundColor Yellow
+                Write-Host "To install manually, run the following command in an elevated PowerShell window:" -ForegroundColor Yellow
+                Write-Host "Start-Process -FilePath `"$installerPath`" -Verb RunAs -ArgumentList `"$($processArgs.ArgumentList -join ' ')`"" -ForegroundColor Cyan
+            }
+            else {
+                Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                Write-Host "You may need to install this package manually." -ForegroundColor Yellow
             }
         }
         catch {
-            Write-Host "Error upgrading package: $_" -ForegroundColor Red
+            Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+            Write-Host "You may need to install this package manually." -ForegroundColor Yellow
         }
     }
+    
+    Write-Host "`nInstallation process completed." -ForegroundColor Green
 }
 
 # Function for interactive package selection
@@ -512,13 +627,14 @@ function Show-MainMenu {
     
     # Management section
     Write-Host "`n=== Management ===" -ForegroundColor Green
-    Write-Host "6. Export updates to file"
-    Write-Host "7. Import updates from file"
+    Write-Host "6. Export updates to CSV"
+    Write-Host "7. Download using CSV"
+    Write-Host "8. Import updates from CSV"
     
     # System section
     Write-Host "`n=== System ===" -ForegroundColor Green
-    Write-Host "8. Check winget version"
-    Write-Host "9. View logs"
+    Write-Host "9. Check winget version"
+    Write-Host "10. View logs"
     
     Write-Host "`n0. Quit" -ForegroundColor Red
 }
@@ -534,7 +650,8 @@ function Get-DownloadDirectory {
     # Get the actual Downloads folder path (most reliable method that respects Windows folder redirection)
     try {
         $downloadsPath = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
-    } catch {
+    }
+    catch {
         # Fallback if COM object fails
         $downloadsPath = [System.Environment]::GetFolderPath('UserProfile') + '\Downloads'
     }
@@ -593,8 +710,28 @@ function Download-OfflineInstallers {
     }
     
     Write-Host "`nThe following packages will be downloaded:" -ForegroundColor Cyan
-    foreach ($pkg in $Packages) {
-        Write-Host "- $($pkg.Name) ($($pkg.Id)) $($pkg.Version) -> $($pkg.Available)" -ForegroundColor White
+    
+    # Create formatted table
+    $table = $Packages | ForEach-Object {
+        [PSCustomObject]@{
+            'Name'    = if ($_.Name.Length -gt 30) { $_.Name.Substring(0, 27) + '...' } else { $_.Name }
+            'ID'      = if ($_.Id.Length -gt 25) { $_.Id.Substring(0, 22) + '...' } else { $_.Id }
+            'Current' = $_.Version
+            '→'       = '→'
+            'New'     = $_.Available
+        }
+    }
+    
+    # Display the table with borders
+    $table | Format-Table -AutoSize -Wrap | Out-String -Width 150 | ForEach-Object {
+        $line = $_
+        if ($line -match '^\s*Name\s+ID\s+Current\s+→\s+New\s*$') {
+            Write-Host $line.TrimEnd() -ForegroundColor Cyan  # Header row
+            Write-Host ('-' * $line.TrimEnd().Length) -ForegroundColor DarkGray  # Separator line
+        }
+        else {
+            Write-Host $line.TrimEnd() -ForegroundColor White  # Data rows
+        }
     }
     
     $confirmation = Read-Host "`nProceed with download? (Y/N)"
@@ -642,12 +779,13 @@ function Download-OfflineInstallers {
                 
                 # Verify files were downloaded
                 $downloadedFiles = Get-ChildItem -Path $updateDir -File | 
-                    Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".appxbundle" }
+                Where-Object { $_.Extension -in ".exe", ".msix", ".msi", ".appxbundle" }
                 
                 if ($downloadedFiles.Count -gt 0) {
                     Write-Host "Downloaded files:" -ForegroundColor Green
                     $downloadedFiles | ForEach-Object { Write-Host "  - $($_.Name)" }
-                } else {
+                }
+                else {
                     Write-Host "Warning: No installer files were found in the download directory." -ForegroundColor Yellow
                 }
             }
@@ -810,7 +948,8 @@ function Search-And-DownloadPackage {
                 # Use existing download function
                 Download-OfflineInstallers -Packages $selectedPackages -BaseDownloadDirectory $downloadDir
             }
-        } else {
+        }
+        else {
             Write-Host "Download cancelled." -ForegroundColor Yellow
         }
     }
@@ -845,9 +984,9 @@ function View-Logs {
     }
 }
 
+# Main loop
+$running = $true
 try {
-    # Main loop
-    $running = $true
     do {
         Show-MainMenu
         $selection = Read-Host "`nPlease make a selection (0-9)"
@@ -953,16 +1092,34 @@ try {
                 Search-And-DownloadPackage
             }
             '6' {
-                # Export updates to file
-                Write-Host "`n=== Export updates to file ===" -ForegroundColor Yellow
+                # Export updates to CSV
+                Write-Host "`n=== Export updates to CSV ===" -ForegroundColor Yellow
                 $updates = Get-AvailableUpdates
                 if ($updates.Count -gt 0) {
-                    $exportPath = Read-Host "Enter export file path (leave empty for default)"
-                    if ([string]::IsNullOrWhiteSpace($exportPath)) {
-                        $exportPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Downloads\winget_updates_$(Get-Date -Format 'yyyyMMdd').txt"
+                    $downloadsPath = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+                    $wingetFolder = Join-Path $downloadsPath "Winget"
+                    # Create Winget folder if it doesn't exist
+                    if (-not (Test-Path $wingetFolder)) {
+                        New-Item -ItemType Directory -Path $wingetFolder -Force | Out-Null
                     }
-                    Write-Host "Exporting updates to: $exportPath" -ForegroundColor Green
-                    # Add actual export logic here
+                    $defaultPath = Join-Path $wingetFolder "winget_updates_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
+                    $exportPath = Read-Host "Enter export file path (leave empty for default)`n[$defaultPath]"
+                    
+                    if ([string]::IsNullOrWhiteSpace($exportPath)) {
+                        $exportPath = $defaultPath
+                    }
+                    elseif (-not $exportPath.EndsWith('.csv')) {
+                        $exportPath = "$exportPath.csv"
+                    }
+                    
+                    try {
+                        $updates | Select-Object Name, Id, Version, Available, Source | 
+                        Export-Csv -Path $exportPath -NoTypeInformation -Encoding UTF8
+                        Write-Host "Successfully exported $($updates.Count) updates to: $exportPath" -ForegroundColor Green
+                    }
+                    catch {
+                        Write-Host "Error exporting updates: $_" -ForegroundColor Red
+                    }
                 }
                 else {
                     Write-Host "No updates available to export." -ForegroundColor Yellow
@@ -970,38 +1127,314 @@ try {
                 Pause-ForUser
             }
             '7' {
-                # Import updates from file
-                Write-Host "`n=== Import updates from file ===" -ForegroundColor Yellow
-                $importPath = Read-Host "Enter import file path"
-                if (Test-Path $importPath) {
-                    Write-Host "Importing updates from: $importPath" -ForegroundColor Green
-                    # Add actual import logic here
+                # Download using CSV
+                Write-Host "`n=== Download updates using CSV ===" -ForegroundColor Yellow
+                $inputPath = Read-Host "Enter path to CSV file or directory containing CSV files"
+                
+                # Handle directory input
+                if (Test-Path $inputPath -PathType Container) {
+                    $csvFiles = @(Get-ChildItem -Path $inputPath -Filter "*.csv" -File | Select-Object -ExpandProperty FullName)
+                    
+                    if ($csvFiles.Count -eq 0) {
+                        Write-Host "No CSV files found in directory: $inputPath" -ForegroundColor Red
+                        Pause-ForUser
+                        continue
+                    }
+                    elseif ($csvFiles.Count -eq 1) {
+                        $csvPath = $csvFiles[0]
+                        Write-Host "Using CSV file: $csvPath" -ForegroundColor Cyan
+                    }
+                    Write-Host "`nMultiple CSV files found. Please select one:" -ForegroundColor Yellow
+                    for ($i = 0; $i -lt $csvFiles.Count; $i++) {
+                        Write-Host "$($i + 1). $($csvFiles[$i])" -ForegroundColor Cyan
+                    }
+                        
+                    $selectedIndex = Read-Host "`nEnter the number of the file to use"
+                    if ([int]::TryParse($selectedIndex, [ref]$null) -and [int]$selectedIndex -ge 1 -and [int]$selectedIndex -le $csvFiles.Count) {
+                        $csvPath = $csvFiles[[int]$selectedIndex - 1]
+                    }
+                    else {
+                        Write-Host "Invalid selection. Please try again." -ForegroundColor Red
+                        Pause-ForUser
+                        continue
+                    }
                 }
                 else {
-                    Write-Host "File not found: $importPath" -ForegroundColor Red
+                    $csvPath = $inputPath
                 }
-                Pause-ForUser
+                
+                # Process the CSV file
+                try {
+                    $packages = Import-Csv -Path $csvPath -ErrorAction Stop | ForEach-Object {
+                        [PSCustomObject]@{
+                            Name      = $_.Name
+                            Id        = $_.Id
+                            Version   = $_.Version
+                            Available = $_.Available
+                            Source    = $_.Source
+                            Selected  = $true
+                            RawLine   = "$($_.Name.PadRight(40).Substring(0, [Math]::Min(40, $_.Name.Length))) $($_.Id.PadRight(30).Substring(0, [Math]::Min(30, $_.Id.Length))) $($_.Available.PadRight(15).Substring(0, [Math]::Min(15, $_.Available.Length))) $($_.Source)"
+                        }
+                    }
+                    
+                    if ($packages.Count -gt 0) {
+                        $downloadDir = Get-DownloadDirectory
+                        if ($downloadDir) {
+                            Download-OfflineInstallers -Packages $packages -BaseDownloadDirectory $downloadDir
+                        }
+                    }
+                    else {
+                        Write-Host "No valid package information found in the CSV file." -ForegroundColor Yellow
+                    }
+                
+                }
+                catch {
+                    Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+                    Pause-ForUser
+                }
             }
             '8' {
-                # Check winget version
-                Write-Host "`n=== Winget Version ===" -ForegroundColor Yellow
-                & $wingetPath --version
-                Pause-ForUser
+                # Import and install from CSV
+                Write-Host "`n=== Import and install updates from CSV ===" -ForegroundColor Yellow
+                $inputPath = Read-Host "Enter path to CSV file or directory containing CSV files"
+                
+                # Handle directory input
+                if (Test-Path $inputPath -PathType Container) {
+                    $csvFiles = @(Get-ChildItem -Path $inputPath -Filter "*.csv" -File | Select-Object -ExpandProperty FullName)
+                    
+                    if ($csvFiles.Count -eq 0) {
+                        Write-Host "No CSV files found in directory: $inputPath" -ForegroundColor Red
+                        Pause-ForUser
+                        continue
+                    }
+                    elseif ($csvFiles.Count -eq 1) {
+                        $csvPath = $csvFiles[0]
+                        Write-Host "Using CSV file: $csvPath" -ForegroundColor Cyan
+                    }
+                    else {
+                        Write-Host "`nMultiple CSV files found. Please select one:" -ForegroundColor Yellow
+                        for ($i = 0; $i -lt $csvFiles.Count; $i++) {
+                            Write-Host "$($i + 1). $($csvFiles[$i])" -ForegroundColor Cyan
+                        }
+                        
+                        $selectedIndex = Read-Host "`nEnter the number of the file to use"
+                        if ([int]::TryParse($selectedIndex, [ref]$null) -and [int]$selectedIndex -ge 1 -and [int]$selectedIndex -le $csvFiles.Count) {
+                            $csvPath = $csvFiles[[int]$selectedIndex - 1]
+                            Write-Host "Using CSV file: $csvPath" -ForegroundColor Cyan
+                        }
+                        else {
+                            Write-Host "Invalid selection. Please try again." -ForegroundColor Red
+                            Pause-ForUser
+                            continue
+                        }
+                    }
+                }
+                # Handle single file input
+                elseif (Test-Path $inputPath -PathType Leaf) {
+                    if ($inputPath -notlike '*.csv') {
+                        Write-Host "The specified file is not a CSV file." -ForegroundColor Yellow
+                        Pause-ForUser
+                        continue
+                    }
+                    $csvPath = $inputPath
+                }
+                else {
+                    Write-Host "The specified path does not exist or is not accessible: $inputPath" -ForegroundColor Red
+                    Pause-ForUser
+                    continue
+                }
+                
+                # Get download directory once at the beginning
+                $downloadDir = Get-DownloadDirectory
+                if (-not $downloadDir) {
+                    Write-Host "Download directory not specified. Operation cancelled." -ForegroundColor Red
+                    Pause-ForUser
+                    continue
+                }
+                
+                # Process the CSV file
+                try {
+                    $packages = Import-Csv -Path $csvPath -ErrorAction Stop
+                    $installCount = 0
+                    $successCount = 0
+                    $failCount = 0
+                    
+                    Write-Host "`nStarting installation of $($packages.Count) packages from CSV..." -ForegroundColor Cyan
+                    
+                    foreach ($pkg in $packages) {
+                        # Skip if the row doesn't have the required properties
+                        if (-not $pkg.Name -or -not $pkg.Available) {
+                            Write-Host "Skipping invalid package entry in CSV" -ForegroundColor Yellow
+                            continue
+                        }
+                        
+                        # Find the installer in the download directory
+                        $packageDir = Join-Path -Path $downloadDir -ChildPath $pkg.Id
+                        $installer = $null
+                        
+                        # Look for installers directly in the package ID-named subdirectory
+                        $searchPatterns = @(
+                            # Look for any installer in the package directory
+                            (Join-Path -Path $packageDir -ChildPath "*")
+                        )
+                        
+                        # No additional patterns needed - we're only looking in the package directory
+                        
+                        # First try exact matches using the search patterns
+                        $installer = $null
+                        foreach ($pattern in $searchPatterns) {
+                            try {
+                                $searchPath = Split-Path -Path $pattern -Parent
+                                $searchPattern = Split-Path -Path $pattern -Leaf
+                                
+                                if (-not (Test-Path -Path $searchPath)) {
+                                    continue
+                                }
+                                
+                                $installer = Get-ChildItem -Path $searchPath -Filter $searchPattern -Recurse -ErrorAction Stop | 
+                                Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
+                                Sort-Object LastWriteTime -Descending | 
+                                Select-Object -First 1
+                                
+                                if ($installer) { 
+                                    Write-Host "Found installer: $($installer.FullName)" -ForegroundColor Green
+                                    break 
+                                }
+                            }
+                            catch {
+                                # Silently continue to next pattern if there's an error
+                                continue
+                            }
+                        }
+                        
+                        if (-not $installer) {
+                            Write-Host "`nCould not find installer for: $($pkg.Name) ($($pkg.Id))" -ForegroundColor Red
+                            Write-Host "Searched in: $packageDir" -ForegroundColor DarkGray
+                            Write-Host "Expected an installer file in: $packageDir\\" -ForegroundColor DarkGray
+                            $failCount++
+                            continue
+                        }
+                        
+                        # Install the package if we found an installer
+                        Write-Host "`nInstalling $($pkg.Name) $($pkg.Available)..." -ForegroundColor Cyan
+                        try {
+                            $installerPath = $installer.FullName
+                            $installerType = if ($installer.Extension -eq '.msi') { 'msi' } 
+                            elseif ($installer.Extension -eq '.exe') { 'exe' }
+                            else { 'unknown' }
+
+                            # Check if we're running as admin
+                            $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+                            # Initialize process parameters
+                            $processArgs = @{
+                                Wait = $true
+                                PassThru = $true
+                                ErrorAction = 'Stop'
+                                WorkingDirectory = $installer.DirectoryName
+                            }
+
+                            # Configure arguments based on installer type
+                            switch ($installerType) {
+                                'msi' {
+                                    $processArgs.FilePath = 'msiexec.exe'
+                                    $processArgs.ArgumentList = @("/i", "`"$installerPath`"", "/qn", "/norestart")
+                                    
+                                    # MSI always requires elevation
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
+                                'exe' {
+                                    $processArgs.FilePath = $installerPath
+                                    $processArgs.ArgumentList = @("/S")
+                                    # Don't force elevation for EXE, let the installer request it if needed
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
+                                default {
+                                    $processArgs.FilePath = $installerPath
+                                    $processArgs.ArgumentList = @()
+                                    # Try with elevation for unknown types
+                                    if (-not $isAdmin) {
+                                        $processArgs.Verb = 'RunAs'
+                                    } else {
+                                        $processArgs.NoNewWindow = $true
+                                    }
+                                }
+                            }
+
+                            try {
+                                Write-Host "Running: $($processArgs.FilePath) $($processArgs.ArgumentList -join ' ')" -ForegroundColor Gray
+                                $process = Start-Process @processArgs
+                                $exitCode = $process.ExitCode
+
+                                if ($exitCode -eq 0 -or $exitCode -eq 3010) {
+                                    Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
+                                    if ($exitCode -eq 3010) {
+                                        Write-Host "A reboot is required to complete the installation." -ForegroundColor Yellow
+                                    }
+                                    $successCount++
+                                } else {
+                                    Write-Host "Installation failed with exit code: $exitCode" -ForegroundColor Red
+                                }
+                            }
+                            catch [System.ComponentModel.Win32Exception] {
+                                if ($_.Exception.NativeErrorCode -eq 740) {
+                                    Write-Host "Installation requires elevation. Please run this script as Administrator." -ForegroundColor Red
+                                } else {
+                                    throw $_
+                                }
+                            }
+                        }
+                        catch {
+                            Write-Host "Error installing $($pkg.Name): $_" -ForegroundColor Red
+                            if ($_.Exception.InnerException) {
+                                Write-Host "Inner exception: $($_.Exception.InnerException.Message)" -ForegroundColor Red
+                            }
+                            View-Logs
+                            Pause-ForUser
+                            continue
+                        }
+                    }
+                    
+                    # Show summary
+                    Write-Host "`nInstallation Summary:" -ForegroundColor Cyan
+                    Write-Host "- Successfully installed: $successCount" -ForegroundColor Green
+                    if ($failCount -gt 0) {
+                        Write-Host "- Failed installations: $failCount" -ForegroundColor Red
+                    }
+                }
+                catch {
+                    Write-Host "Error processing CSV file: $_" -ForegroundColor Red
+                    Pause-ForUser
+                }
             }
             '9' {
                 # View logs
                 View-Logs
                 Pause-ForUser
             }
-            '0' { break } # Quit
             default {
-                Write-Host "`nInvalid selection, please try again." -ForegroundColor Red
-                Pause-ForUser
+                if ($selection -ne '0') {
+                    Write-Host "`nInvalid selection, please try again." -ForegroundColor Red
+                }
             }
         }
     } while ($running)
+    
+    Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
 }
 catch {
     Write-Host "`nAn error occurred: $_" -ForegroundColor Red
+    if ($_.Exception.InnerException) {
+        Write-Host "Inner exception: $($_.Exception.InnerException.Message)" -ForegroundColor Red
+    }
+    Pause-ForUser
     exit 1
 }
