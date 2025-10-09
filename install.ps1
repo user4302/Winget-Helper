@@ -13,7 +13,7 @@
 
 # Configuration
 $scriptName = "wuh"
-$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/wuh.ps1"
+$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/winget-upgrade-helper.ps1"
 $targetDir = "$env:USERPROFILE\Scripts"
 $psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
@@ -29,7 +29,8 @@ Write-Host "Downloading $scriptName.ps1..." -ForegroundColor Cyan
 try {
     Invoke-WebRequest -Uri $scriptUrl -OutFile $psScriptPath -ErrorAction Stop
     Write-Host "Downloaded $scriptName.ps1 successfully" -ForegroundColor Green
-} catch {
+}
+catch {
     Write-Host "Error downloading $scriptName.ps1: $_" -ForegroundColor Red
     exit 1
 }
