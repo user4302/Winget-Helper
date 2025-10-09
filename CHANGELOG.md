@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2025-10-09
+
+### Added
+
+- Added CSV export functionality for update lists (option 6)
+- Added CSV-based download functionality (option 7)
+- Added CSV import and install functionality (option 8)
+- Added support for silent MSI installations
+- Added progress feedback during export/import operations
+- Added installer detection for different package types (exe, msi, msix, appxbundle)
+- Added batch processing for multiple package installations
+- Added success/failure counters for installations
+- Added package search and download functionality (option 5)
+- Added interactive package selection table
+- Added support for package search using winget
+
+### Changed
+
+- Improved installer search to look in package ID-named subdirectories
+- Enhanced error handling for file operations
+- Improved file path handling for cross-platform compatibility
+- Updated README with new features and usage instructions
+- Streamlined the installation process
+- Improved user feedback and progress reporting
+
+### Fixed
+
+- Fixed syntax errors in try-catch blocks
+- Fixed installer path resolution for different package types
+- Improved error handling for missing files or directories
+- Fixed package selection and installation flow
+
 ## [0.1.1] - 2025-08-29
 
 ### Fixed
@@ -45,11 +77,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restructured script to support multiple parameter sets
 - Improved script documentation with examples
 - Updated project documentation for contributors
-
-### Next Steps
-
-- [ ] Implement update installation functionality
-- [ ] Add interactive mode for update selection
-- [ ] Add support for saving update lists to file
-- [ ] Add support for scheduling updates
-- [ ] Add more comprehensive tests
