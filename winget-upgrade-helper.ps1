@@ -1244,10 +1244,22 @@ try {
                     continue
                 }
                 
+                # Get download directory once at the beginning
+                $downloadDir = Get-DownloadDirectory
+                if (-not $downloadDir) {
+                    Write-Host "Download directory not specified. Operation cancelled." -ForegroundColor Red
+                    Pause-ForUser
+                    continue
+                }
+                
                 # Process the CSV file
                 try {
                     $packages = Import-Csv -Path $csvPath -ErrorAction Stop
                     $installCount = 0
+                    $successCount = 0
+                    $failCount = 0
+                    
+                    Write-Host "`nStarting installation of $($packages.Count) packages from CSV..." -ForegroundColor Cyan
                     
                     foreach ($pkg in $packages) {
                         # Skip if the row doesn't have the required properties
@@ -1257,37 +1269,29 @@ try {
                         }
                         
                         # Find the installer in the download directory
-                        $downloadDir = Get-DownloadDirectory
+                        $packageDir = Join-Path -Path $downloadDir -ChildPath $pkg.Id
                         $installer = $null
                         
-                        # Try different search patterns
+                        # Look for installers directly in the package ID-named subdirectory
                         $searchPatterns = @(
-                            # Try with package ID and version (e.g., JGraph.Draw*28.1.2*)
-                            "$($pkg.Id)*$($pkg.Available)*",
-                            # Try with package name and version (e.g., draw.io*28.1.2*)
-                            "$($pkg.Name)*$($pkg.Available)*",
-                            # Try with just package ID (e.g., JGraph.Draw*)
-                            "$($pkg.Id)*",
-                            # Try with just package name (e.g., draw.io*)
-                            "$($pkg.Name)*",
-                            # Try with first word of name and version (e.g., draw*28.1.2*)
-                            "$($pkg.Name.Split()[0])*$($pkg.Version)*"
+                            # Look for any installer in the package directory
+                            (Join-Path -Path $packageDir -ChildPath "*")
                         )
                         
-                        # Also try specific known patterns for common packages
-                        if ($pkg.Id -eq 'JGraph.Draw') {
-                            $searchPatterns += @(
-                                "draw.io_$($pkg.Version)_*",
-                                "draw.io*$($pkg.Version.Replace('.','\.'))*$($pkg.Available.Replace('.','\.'))*",
-                                "draw.io*$($pkg.Available.Replace('.','\.'))*"
-                            )
-                        }
+                        # No additional patterns needed - we're only looking in the package directory
                         
                         # First try exact matches using the search patterns
                         $installer = $null
                         foreach ($pattern in $searchPatterns) {
                             try {
-                                $installer = Get-ChildItem -Path $downloadDir -Filter $pattern -Recurse -ErrorAction Stop | 
+                                $searchPath = Split-Path -Path $pattern -Parent
+                                $searchPattern = Split-Path -Path $pattern -Leaf
+                                
+                                if (-not (Test-Path -Path $searchPath)) {
+                                    continue
+                                }
+                                
+                                $installer = Get-ChildItem -Path $searchPath -Filter $searchPattern -Recurse -ErrorAction Stop | 
                                 Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
                                 Sort-Object LastWriteTime -Descending | 
                                 Select-Object -First 1
@@ -1303,32 +1307,11 @@ try {
                             }
                         }
                         
-                        # If no exact match found, try a more relaxed search
                         if (-not $installer) {
-                            $searchTerms = @(
-                                $pkg.Id,
-                                $pkg.Name,
-                                $pkg.Name.Split()[0]
-                            ) | Where-Object { $_ } | Select-Object -Unique
-                            
-                            foreach ($term in $searchTerms) {
-                                $installer = Get-ChildItem -Path $downloadDir -Filter "*$term*" -Recurse -ErrorAction SilentlyContinue | 
-                                Where-Object { $_.Extension -match '\.(exe|msi|msix|appxbundle)$' } | 
-                                Sort-Object LastWriteTime -Descending | 
-                                Select-Object -First 1
-                                
-                                if ($installer) { 
-                                    Write-Host "Found installer (relaxed search): $($installer.FullName)" -ForegroundColor Green
-                                    break 
-                                }
-                            }
-                        }
-                        
-                        if (-not $installer) {
-                            Write-Host "`nDebug - Could not find installer for: $($pkg.Name) $($pkg.Version) -> $($pkg.Available)" -ForegroundColor DarkGray
-                            Write-Host "Searched in: $downloadDir" -ForegroundColor DarkGray
-                            Write-Host "Tried patterns:" -ForegroundColor DarkGray
-                            $searchPatterns | ForEach-Object { Write-Host "- $_" -ForegroundColor DarkGray }
+                            Write-Host "`nCould not find installer for: $($pkg.Name) ($($pkg.Id))" -ForegroundColor Red
+                            Write-Host "Searched in: $packageDir" -ForegroundColor DarkGray
+                            Write-Host "Expected an installer file in: $packageDir\\" -ForegroundColor DarkGray
+                            $failCount++
                             continue
                         }
                         
@@ -1396,7 +1379,7 @@ try {
                                     if ($exitCode -eq 3010) {
                                         Write-Host "A reboot is required to complete the installation." -ForegroundColor Yellow
                                     }
-                                    $installCount++
+                                    $successCount++
                                 } else {
                                     Write-Host "Installation failed with exit code: $exitCode" -ForegroundColor Red
                                 }
@@ -1418,6 +1401,13 @@ try {
                             Pause-ForUser
                             continue
                         }
+                    }
+                    
+                    # Show summary
+                    Write-Host "`nInstallation Summary:" -ForegroundColor Cyan
+                    Write-Host "- Successfully installed: $successCount" -ForegroundColor Green
+                    if ($failCount -gt 0) {
+                        Write-Host "- Failed installations: $failCount" -ForegroundColor Red
                     }
                 }
                 catch {
