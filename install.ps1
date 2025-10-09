@@ -13,7 +13,7 @@
 
 # Configuration
 $scriptName = "wuh"
-$scriptUrl = "https://gitlab.com/api/v4/projects/$env:CI_PROJECT_ID/packages/generic/winget-upgrade-helper/0.2.0/wuh.ps1"
+$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/wuh.ps1"
 $targetDir = "$env:USERPROFILE\Scripts"
 $psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
