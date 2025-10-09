@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added support for environment variable configuration
 - Added command-line argument support
 - Added automatic execution policy bypass in install script
+- Removed administrator requirements for installation
+- Changed installation directory to `%LOCALAPPDATA%\winget-upgrade-helper`
 
 ## [0.2.0] - 2025-10-09
 

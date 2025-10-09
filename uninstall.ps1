@@ -1,7 +1,5 @@
 # Set execution policy for this process to bypass restrictions
 Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
-
-#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
     Uninstalls the Winget Upgrade Helper (wuh)
@@ -15,7 +13,7 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 
 # Configuration
 $scriptName = "wuh"
-$targetDir = "$env:USERPROFILE\Scripts"
+$targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
 $psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
 

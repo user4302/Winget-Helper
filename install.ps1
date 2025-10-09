@@ -1,7 +1,5 @@
 # Set execution policy for this process to bypass restrictions
 Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
-
-#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
     Installs the Winget Upgrade Helper (wuh) for easy command-line access
@@ -17,7 +15,8 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 # Configuration
 $scriptName = "wuh"
 $scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/winget-upgrade-helper.ps1"
-$targetDir = "$env:USERPROFILE\Scripts"
+# Use local app data instead of Program Files to avoid needing admin
+$targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
 $psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
 

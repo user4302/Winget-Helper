@@ -20,18 +20,17 @@ A powerful PowerShell script to help manage Windows package updates using winget
 - 📝 Comprehensive logging and error handling
 - 🚀 Improved winget command execution and output parsing
 
-## Prerequisites
+### Prerequisites
 
 - Windows 10/11
 - PowerShell 7.0 or later
 - Windows Package Manager (winget) installed
-- Administrator privileges
 
 ## 🚀 Installation
 
 ### One-Line Install (Recommended)
 
-Open a PowerShell terminal as Administrator and run:
+Open a PowerShell terminal and run:
 
 ```powershell
 # Install or update wuh
@@ -41,7 +40,7 @@ irm https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper
 This will:
 
 - Automatically bypass execution policy for the installation
-- Create `%USERPROFILE%\Scripts\` if it doesn't exist
+- Create `%LOCALAPPDATA%\winget-upgrade-helper\` if it doesn't exist
 - Download the latest `wuh.ps1`
 - Create a `wuh.cmd` wrapper
 - Add the directory to your PATH
@@ -51,14 +50,12 @@ This will:
 To remove wuh and clean up:
 
 ```powershell
-# Run as Administrator
 irm https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/uninstall.ps1 | iex
 ```
 
 Or if you have the script locally:
 
 ```powershell
-# Run as Administrator
 .\uninstall.ps1
 ```
 
