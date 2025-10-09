@@ -27,22 +27,55 @@ A powerful PowerShell script to help manage Windows package updates using winget
 - Windows Package Manager (winget) installed
 - Administrator privileges
 
-## Installation
+## 🚀 Installation
 
-1. Download the `winget-upgrade-helper.ps1` script
-2. (Optional) Place it in a directory in your system PATH
-3. Ensure you have the latest version of winget installed from the Microsoft Store
+### One-Line Install (Recommended)
 
-## Usage
+Open a PowerShell terminal as Administrator and run:
+
+```powershell
+# Install or update wuh
+irm https://gitlab.com/user4302/winget-upgrade-helper/-/raw/main/install.ps1 | iex
+```
+
+This will:
+
+- Create `%USERPROFILE%\Scripts\` if it doesn't exist
+- Download the latest `wuh.ps1`
+- Create a `wuh.cmd` wrapper
+- Add the directory to your PATH
+
+### Manual Installation
+
+1. Download the latest `wuh.ps1` from the [releases page](https://gitlab.com/your-username/winget-upgrade-helper/-/releases)
+2. Place it in a directory in your system PATH
+3. (Optional) Create a `wuh.cmd` file in the same directory with:
+   ```cmd
+   @echo off
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0wuh.ps1" %*
+   ```
+
+## 💻 Usage
 
 ### Quick Start
 
-1. Download the latest release or clone the repository
-2. Run the script by double-clicking `winget-upgrade-helper.ps1` or from PowerShell:
-   ```powershell
-   .\winget-upgrade-helper.ps1
-   ```
-3. Follow the on-screen menu to manage your updates
+After installation, simply open any terminal and type:
+
+```bash
+wuh
+```
+
+### Running as Administrator
+
+For installation tasks, run as Administrator:
+
+```bash
+# Windows Terminal
+wuh
+
+# Or if you need to elevate:
+Start-Process wt -Verb RunAs -ArgumentList "wuh"
+```
 
 ### Package Management Workflow
 
@@ -62,18 +95,27 @@ winget/
       └── installer.msi
 ```
 
+## 🎯 Features
+
+### Core Functionality
+
+- 🔍 **Check for updates** - Scan all winget sources for available updates
+- 📦 **Batch operations** - Install, update, or remove multiple packages at once
+- 💾 **Export/Import** - Save and load package lists as CSV files
+- 📂 **Organized storage** - Automatic directory structure for downloaded packages
+
 ### Menu Options
 
-1. **List available updates**: Shows all available updates
-2. **Install specific updates**: Select which updates to install from a list
-3. **Install all updates**: Installs all available updates (requires admin)
-4. **Check winget version**: Displays the installed winget version
-5. **Search and download package**: Search for and download packages
-6. **Export updates to CSV**: Save update list to a CSV file
-7. **Download using CSV**: Download packages listed in a CSV file
-8. **Import and install from CSV**: Install packages from a previously saved CSV
-9. **View logs**: View application logs
-0. **Quit**: Exits the program
+1. **List available updates** - Shows all available updates
+2. **Install specific updates** - Select which updates to install from a list
+3. **Install all updates** - Installs all available updates (requires admin)
+4. **Check winget version** - Displays the installed winget version
+5. **Search and download package** - Search for and download packages
+6. **Export updates to CSV** - Save update list to a CSV file
+7. **Download using CSV** - Download packages listed in a CSV file
+8. **Import and install from CSV** - Install packages from a saved CSV
+9. **View logs** - View application logs
+0. **Quit** - Exits the program
 
 ### Interactive Package Selection
 
@@ -82,20 +124,49 @@ When you choose option 2 (Install specific updates), you'll see an interactive i
 - Use the **Up/Down arrow keys** to navigate the list
 - Press **Space** to select/deselect a package
 - Press **Enter** to confirm your selection and proceed with installation
-- Press **Q** to cancel and return to the main menu
-
 Selected packages will be marked with `[X]` and the current selection will be indicated with `->`.
 
 After confirming your selection, you'll see a summary of the packages to be installed and be asked to confirm before proceeding.
 
-## Requirements
+### System Requirements
 
-- Windows 10/11 with winget installed
-- PowerShell 5.1 or later
-- Administrator rights (only for installing updates)
-- Internet connection (for downloading packages and updates)
+- Windows 10/11
+- PowerShell 5.1+ (7.0+ recommended)
+- Windows Package Manager (winget) - [Installation Guide](https://docs.microsoft.com/en-us/windows/package-manager/winget/)
+- Administrator rights (required for installations)
+- Internet connection (for package downloads and updates)
 
-## Troubleshooting
+### First-Time Setup
+
+1. Ensure winget is installed (comes with Windows 11 by default)
+2. Open a new terminal and run:
+   ```bash
+   winget --version
+   ```
+3. If not found, install winget from the [Microsoft Store](https://apps.microsoft.com/store/detail/app-installer/9NBLGGH4NNS1)
+
+## 🛠️ Advanced Usage
+
+### Command Line Arguments
+
+```bash
+# Run with logging enabled
+wuh -LogLevel Debug
+
+# Force update checks (ignore cache)
+wuh -Force
+
+# Specify a custom download directory
+wuh -DownloadPath "D:\Downloads\winget-packages"
+```
+
+### Environment Variables
+
+- `WUH_DEBUG` - Enable debug logging when set to `1`
+- `WUH_CACHE_DIR` - Custom cache directory path
+- `WUH_DOWNLOAD_DIR` - Custom download directory
+
+## 🐛 Troubleshooting
 
 ### Common Issues
 

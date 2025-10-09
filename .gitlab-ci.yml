@@ -1,0 +1,112 @@
+stages:
+  - test
+  - release
+  - deploy
+
+variables:
+  VERSION_FILE: VERSION
+
+# Run tests on every push
+test_script:
+  stage: test
+  image: mcr.microsoft.com/powershell:latest
+  script:
+    - pwsh -Command "Invoke-Pester -Output Detailed"
+  only:
+    - merge_requests
+    - main
+
+# Create a new release when VERSION file changes
+create_release:
+  stage: release
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache git curl jq
+    - git config --global user.name "GitLab CI"
+    - git config --global user.email "gitlab@example.com"
+  script:
+    - |
+      # Get current version from file
+      VERSION=$(cat $VERSION_FILE)
+      
+      # Check if tag already exists
+      if git tag -l | grep -q "v$VERSION"; then
+        echo "Tag v$VERSION already exists. Skipping release creation."
+        exit 0
+      fi
+      
+      # Create and push tag
+      git tag -a "v$VERSION" -m "Version $VERSION"
+      git push origin "v$VERSION"
+      
+      # Create release directory and copy files
+      mkdir -p release
+      cp winget-upgrade-helper.ps1 release/wuh.ps1
+      cp install.ps1 release/
+      
+      # Get changelog section
+      CHANGELOG_SECTION=$(awk '/^## \['"$VERSION"'\] - /{flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md)
+      
+      # Upload the script files
+      for file in wuh.ps1 install.ps1; do
+        curl --header "PRIVATE-TOKEN: $GITLAB_ACCESS_TOKEN" \
+             --upload-file "release/$file" \
+             "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/winget-upgrade-helper/$VERSION/$file"
+      done
+      
+      # Create release
+      curl --header "PRIVATE-TOKEN: $GITLAB_ACCESS_TOKEN" \
+           --header "Content-Type: application/json" \
+           --data '{
+             "name": "Version '"$VERSION"'",
+             "tag_name": "v'"$VERSION"'",
+             "description": "'"${CHANGELOG_SECTION//$'\n'/\\n}'"'",
+             "ref": "main",
+             "assets": {
+               "links": [
+                 {
+                   "name": "wuh.ps1 (v'"$VERSION"')",
+                   "url": "'$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/winget-upgrade-helper/$VERSION/wuh.ps1"
+                 },
+                 {
+                   "name": "install.ps1",
+                   "url": "'$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/winget-upgrade-helper/$VERSION/install.ps1"
+                 },
+                 {
+                   "name": "Source Code (ZIP)",
+                   "url": "'$CI_PROJECT_URL/-/archive/v'"$VERSION"'/winget-upgrade-helper-v'"$VERSION"'.zip"
+                 },
+                 {
+                   "name": "Source Code (TAR.GZ)",
+                   "url": "'$CI_PROJECT_URL/-/archive/v'"$VERSION"'/winget-upgrade-helper-v'"$VERSION"'.tar.gz"
+                 }
+               ]
+             }
+           }' \
+           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases"
+  artifacts:
+    paths:
+      - release/wuh.ps1
+      - release/install.ps1
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - $VERSION_FILE
+      when: manual  # Set to 'on_success' for automatic releases
+
+# Optional: Publish to PowerShell Gallery
+publish_to_gallery:
+  stage: deploy
+  image: mcr.microsoft.com/powershell:latest
+  script:
+    - |
+      # Install required modules
+      Install-Module -Name PowerShellGet -Force -AllowClobber
+      
+      # Publish to PowerShell Gallery
+      $apiKey = $env:PSGALLERY_API_KEY
+      Publish-Module -Path . -NuGetApiKey $apiKey
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+      when: manual  # Set to 'on_success' for automatic publishing

@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Added one-line installer script (`install.ps1`)
+- Added `wuh.cmd` wrapper for easier command-line access
+- Added support for environment variable configuration
+- Added command-line argument support
+
 ## [0.2.0] - 2025-10-09
 
 ### Added
@@ -36,22 +51,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed installer path resolution for different package types
 - Improved error handling for missing files or directories
 - Fixed package selection and installation flow
+- Fixed markdown formatting in README and CHANGELOG
 
 ## [0.1.1] - 2025-08-29
 
 ### Fixed
+
 - Fixed syntax error in try-catch block in Get-AvailableUpdates function
 - Improved error handling for winget output parsing
 - Fixed issue with package selection interface showing headers as selectable items
 - Resolved issues with winget command execution and output handling
 
 ### Changed
+
 - Updated package installation logic to be more robust
 - Improved error messages and user feedback
 - Enhanced output formatting for better readability
 - Better handling of winget command execution
 
 ### Added
+
 - Support for handling different winget output formats
 - Better detection of available updates
 - More detailed error reporting for troubleshooting
