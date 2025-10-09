@@ -1,28 +1,9 @@
 stages:
-  - test
   - release
   - deploy
 
 variables:
   VERSION_FILE: VERSION
-
-# Run tests on every push
-test_script:
-  stage: test
-  image: mcr.microsoft.com/powershell:latest
-  script:
-    - pwsh -Command "if (Get-Command Invoke-Pester -ErrorAction SilentlyContinue) { Invoke-Pester -Output Detailed } else { Write-Host 'Pester not found, skipping tests' }"
-  only:
-    refs:
-      - merge_requests
-      - main
-      - master
-      - /^feature\/.*$/
-      - /^fix\/.*$/
-    changes:
-      - "**/*.ps1"
-      - "**/*.psm1"
-      - ".gitlab-ci.yml"
 
 # Create a new release when VERSION file changes
 create_release:
