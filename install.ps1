@@ -1,3 +1,6 @@
+# Set execution policy for this process to bypass restrictions
+Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
+
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS

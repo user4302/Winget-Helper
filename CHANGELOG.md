@@ -5,20 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-# Changelog
-
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
 
 ### Added
+
 - Added one-line installer script (`install.ps1`)
+- Added `uninstall.ps1` script for clean removal
 - Added `wuh.cmd` wrapper for easier command-line access
 - Added support for environment variable configuration
 - Added command-line argument support
+- Added automatic execution policy bypass in install script
 
 ## [0.2.0] - 2025-10-09
 
