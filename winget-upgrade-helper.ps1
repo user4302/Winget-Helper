@@ -1278,7 +1278,7 @@ function Install-OfflinePackages {
 
 function Show-MainMenu {
     param (
-        [string]$Title = 'Winget Upgrade Helper'
+        [string]$Title = 'Winget Upgrade Helper v0.2.0'
     )
     
     Clear-Host
@@ -1510,18 +1510,32 @@ function Invoke-ImportUpdatesFromCsv {
 
 #endregion
 
+function Invoke-ListAvailableUpdates {
+    Write-Host "`n=== List Available Updates ===" -ForegroundColor Yellow
+    $updates = Get-AvailableUpdates
+    
+    if ($updates) {
+        $updates | Format-Table -AutoSize
+        Write-Host "`nFound $($updates.Count) available updates." -ForegroundColor Green
+    } else {
+        Write-Host "No updates available." -ForegroundColor Yellow
+    }
+}
+
 # Main script execution
-$running = $true
 try {
-    do {
+    :mainLoop while ($true) {
         Show-MainMenu
-        $selection = Read-Host "`nPlease make a selection (0-11)"
+        $selection = Read-Host "`nPlease make a selection (0-10)"
 
         # Clear any existing errors
         $Error.Clear()
 
         switch ($selection) {
-            '0' { $running = $false }  # Quit
+            '0' { 
+                # Exit the application cleanly
+                break mainLoop
+            }
             '1' { Invoke-ListAvailableUpdates; Pause-ForUser }
             '2' { Invoke-InstallSpecificUpdates; Pause-ForUser }
             '3' { Invoke-InstallAllUpdates; Pause-ForUser }
@@ -1537,7 +1551,7 @@ try {
                 Start-Sleep -Seconds 1
             }
         }
-    } while ($running)
+    }
     
     Write-Host "`nThank you for using Winget Upgrade Helper!" -ForegroundColor Green
 }
