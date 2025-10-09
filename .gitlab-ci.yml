@@ -8,18 +8,10 @@ variables:
   VERSION_FILE: VERSION
 
 before_script: &git_setup
-  - apk add --no-cache git curl jq openssh
-  - mkdir -p ~/.ssh
-  - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
-  - chmod 700 ~/.ssh
-  - chmod 600 ~/.ssh/id_ed25519
-  - eval $(ssh-agent -s)
-  - ssh-add ~/.ssh/id_ed25519
-  - echo -e "Host gitlab.com\n\tStrictHostKeyChecking no\n" >> ~/.ssh/config
-  - ssh-keyscan -t rsa,ed25519 gitlab.com >> ~/.ssh/known_hosts
+  - apk add --no-cache git curl jq
   - git config --global user.name "GitLab CI"
   - git config --global user.email "gitlab@example.com"
-  - git remote set-url origin "git@gitlab.com:user4302_Projects/coding/powershell/winget-upgrade-helper.git"
+  - git remote set-url origin "https://gitlab-ci-token:${GITLAB_ACCESS_TOKEN}@gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper.git"
 
 create_release:
   stage: release
@@ -39,7 +31,7 @@ create_release:
       
       # Create and push tag
       git tag -a "v$VERSION" -m "Version $VERSION"
-      GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=no" git push origin "v$VERSION"
+      git push origin "v$VERSION"
       
       # Create release directory and copy files
       mkdir -p release
