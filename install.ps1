@@ -14,7 +14,9 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 
 # Configuration
 $scriptName = "wuh"
-$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/winget-upgrade-helper.ps1"
+# Add timestamp to URL to prevent caching
+$timestamp = Get-Date -Format "yyyyMMddHHmmss"
+$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/winget-upgrade-helper.ps1?t=$timestamp"
 # Use local app data instead of Program Files to avoid needing admin
 $targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
 $psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
