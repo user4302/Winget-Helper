@@ -51,7 +51,7 @@ $ErrorActionPreference = 'Stop'
 
 try {
     # Run the main script with bypassed execution policy
-    & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\app\main.ps1" @args
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\main.ps1" @args
     exit $LASTEXITCODE
 }
 catch {
@@ -73,6 +73,7 @@ if (-not (Test-Path -Path $targetDir)) {
 
 # Download app folder structure and files
 $appFiles = @(
+    "run.ps1",
     "main.ps1",
     "Functions/Helpers/Get-DownloadDirectory.ps1",
     "Functions/Helpers/Get-DownloadsFolder.ps1",
