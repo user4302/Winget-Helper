@@ -115,7 +115,6 @@ $appFiles = @(
     "main.ps1",
     "Functions/Helpers/Get-DownloadDirectory.ps1",
     "Functions/Helpers/Get-DownloadsFolder.ps1",
-    "Functions/Helpers/Install-PowerShellGet.ps1",
     "Functions/Helpers/Pause-ForUser.ps1",
     "Functions/Helpers/Test-ConsoleGuiTools.ps1",
     "Functions/Helpers/Test-IsAdmin.ps1",
