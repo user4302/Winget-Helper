@@ -97,10 +97,10 @@ catch {
 }
 
 # Clean up existing installation
-if (Test-Path -Path $appDir) {
+if (Test-Path -Path $targetDir) {
     Write-Host "Removing existing installation..." -ForegroundColor Yellow
     try {
-        Remove-Item -Path "$appDir\*" -Recurse -Force -ErrorAction Stop
+        Remove-Item -Path "$targetDir\*" -Recurse -Force -ErrorAction Stop
         Write-Host "Removed existing installation files" -ForegroundColor Green
     }
     catch {
