@@ -16,6 +16,7 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 $scriptName = "wuh"
 $repoBaseUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper"
 $targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
+$envPath = $targetDir  # This will be added to the PATH
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
 $appDir = Join-Path -Path $targetDir -ChildPath "app"
 
@@ -200,50 +201,9 @@ $batchContent | Out-File -FilePath $batchPath -Encoding ASCII -Force
 Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
-$currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-# Point to the directory containing the launcher (parent of app directory)
-$pathToAdd = $targetDir.TrimEnd('\')
-if ($pathToAdd -like '*\app') {
-    $pathToAdd = Split-Path -Parent $pathToAdd
-}
-$pathIncluded = $false
-
-# Check if path already exists in PATH (with or without trailing backslash)
-$pathParts = $currentPath -split ';' | ForEach-Object { $_.TrimEnd('\') }
-$normalizedPathToAdd = $pathToAdd.TrimEnd('\')
-
-if ($pathParts -contains $normalizedPathToAdd) {
-    Write-Host "✓ $normalizedPathToAdd is already in your user PATH" -ForegroundColor Green
-    $pathIncluded = $true
-}
-
-if (-not $pathIncluded) {
-    Write-Host "Adding $pathToAdd to your user PATH..." -ForegroundColor Cyan
-    try {
-        # Add to PATH if it's not empty and doesn't end with a semicolon
-        $newPath = if ($currentPath -and -not $currentPath.EndsWith(';')) {
-            "$currentPath;$normalizedPathToAdd"
-        } else {
-            "$currentPath$normalizedPathToAdd"
-        }
-        
-        # Update the PATH
-        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-        
-        # Verify the update
-        $updatedPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-        if ($updatedPath -like "*$normalizedPathToAdd*") {
-            Write-Host "✓ Added $normalizedPathToAdd to your user PATH" -ForegroundColor Green
-        } else {
-            Write-Host "! PATH update may not have been successful. Please check your PATH manually." -ForegroundColor Yellow
-            Write-Host "  You may need to add this to your PATH: $normalizedPathToAdd" -ForegroundColor Yellow
-        }
-    }
-    catch {
-        Write-Host "! Failed to update PATH: $_" -ForegroundColor Red
-        Write-Host "  Please add this directory to your PATH manually: $normalizedPathToAdd" -ForegroundColor Yellow
-    }
-}
+Write-Host "Adding $envPath to your user PATH..." -ForegroundColor Cyan
+[Environment]::SetEnvironmentVariable('Path', "$envPath", 'User')
+Write-Host "Added $envPath to your user PATH" -ForegroundColor Green
 
 Write-Host "`nInstallation complete!" -ForegroundColor Green
 Write-Host "You can now run '$scriptName' from any terminal" -ForegroundColor Green
