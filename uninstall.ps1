@@ -46,26 +46,8 @@ if (Test-Path -Path $batchPath) {
     }
 }
 
-# Remove the target directory if empty
+# Remove the target directory and all its contents
 if (Test-Path -Path $targetDir) {
-    $items = Get-ChildItem -Path $targetDir -Force -ErrorAction SilentlyContinue
-    if ($null -eq $items -or $items.Count -eq 0) {
-        try {
-            Remove-Item -Path $targetDir -Force -ErrorAction Stop
-            Write-Host "Removed directory: $targetDir" -ForegroundColor Green
-        }
-        catch {
-            Write-Host "Warning: Could not remove directory $targetDir : $_" -ForegroundColor Yellow
-        }
-    } else {
-        Write-Host "Directory not empty, keeping: $targetDir" -ForegroundColor Yellow
-        Write-Host "Remaining items: $($items.Name -join ', ')" -ForegroundColor Yellow
-    }
-}
-
-# Remove from PATH
-$currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-if ($currentPath -like "*$targetDir*") {
     $newPath = ($currentPath -split ';' | Where-Object { $_ -ne $targetDir -and $_ -ne "" }) -join ';'
     try {
         [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')

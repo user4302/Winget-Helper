@@ -201,10 +201,17 @@ Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
 $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-if ($currentPath -notlike "*$targetDir*") {
-    Write-Host "Adding $targetDir to your user PATH..." -ForegroundColor Cyan
-    [Environment]::SetEnvironmentVariable('Path', "$currentPath;$targetDir", 'User')
-    Write-Host "Added $targetDir to your user PATH" -ForegroundColor Green
+$pathToAdd = $targetDir  # This should be the directory containing wuh.cmd (e.g., C:\Users\User\AppData\Local\winget-upgrade-helper)
+
+if ($currentPath -notlike "*$pathToAdd*") {
+    Write-Host "Adding $pathToAdd to your user PATH..." -ForegroundColor Cyan
+    $newPath = if ($currentPath -like '*;') {
+        "$currentPath$pathToAdd"
+    } else {
+        "$currentPath;$pathToAdd"
+    }
+    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+    Write-Host "Added $pathToAdd to your user PATH" -ForegroundColor Green
 }
 
 Write-Host "`nInstallation complete!" -ForegroundColor Green
