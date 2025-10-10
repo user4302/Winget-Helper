@@ -3,54 +3,28 @@ function Test-ConsoleGuiTools {
     [OutputType([bool])]
     param()
     
-    # Check if module is already imported
-    $module = Get-Module -Name Microsoft.PowerShell.ConsoleGuiTools -ErrorAction SilentlyContinue
-    if ($null -ne $module) {
-        return $true
-    }
-
+    # First try to import the module
     try {
-        # Try to import the module
         Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
         return $true
     }
     catch {
-        Write-Verbose "Microsoft.PowerShell.ConsoleGuiTools not found in session, checking installation..."
+        Write-Verbose "Microsoft.PowerShell.ConsoleGuiTools not found, attempting to install..."
     }
-
-    # Check if module is installed but not imported
-    $installed = Get-Module -ListAvailable -Name Microsoft.PowerShell.ConsoleGuiTools -ErrorAction SilentlyContinue
-    if ($null -ne $installed) {
-        try {
-            Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
-            return $true
-        }
-        catch {
-            Write-Verbose "Found but failed to import Microsoft.PowerShell.ConsoleGuiTools: $_"
-        }
-    }
-
-    # If we get here, the module needs to be installed
-    Write-Host "Microsoft.PowerShell.ConsoleGuiTools not found. Installing..." -ForegroundColor Yellow
     
+    # If import failed, try to install the module
     try {
-        # Install the module
-        $params = @{
-            Name = 'Microsoft.PowerShell.ConsoleGuiTools'
-            Force = $true
-            Scope = 'CurrentUser'
-            ErrorAction = 'Stop'
-        }
-        Install-Module @params
+        Write-Host "Installing Microsoft.PowerShell.ConsoleGuiTools module..." -ForegroundColor Cyan
+        Install-Module -Name Microsoft.PowerShell.ConsoleGuiTools -Force -Scope CurrentUser -ErrorAction Stop
         
-        # Final import attempt
+        # Try importing again after installation
         Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
-        Write-Host "Microsoft.PowerShell.ConsoleGuiTools installed successfully." -ForegroundColor Green
+        Write-Host "Microsoft.PowerShell.ConsoleGuiTools installed successfully!" -ForegroundColor Green
         return $true
     }
     catch {
-        Write-Host "Failed to install Microsoft.PowerShell.ConsoleGuiTools: $_" -ForegroundColor Red
-        Write-Host "Falling back to basic CLI mode. Some features may be limited." -ForegroundColor Yellow
+        Write-Verbose "Failed to install/import Microsoft.PowerShell.ConsoleGuiTools: $_"
+        Write-Host "GUI features not available. Falling back to basic CLI mode. Some features may be limited." -ForegroundColor Yellow
         return $false
     }
 }

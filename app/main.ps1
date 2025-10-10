@@ -4,22 +4,6 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
-# Initialize environment (install PowerShellGet if needed)
-try {
-    # Import Initialize-Environment function first
-    $initScript = Join-Path -Path $PSScriptRoot -ChildPath 'Functions\Helpers\Initialize-Environment.ps1'
-    if (Test-Path $initScript) {
-        . $initScript
-        if (-not (Initialize-Environment)) {
-            Write-Warning "Failed to initialize environment. Some features may not work correctly."
-        }
-    } else {
-        Write-Warning "Initialize-Environment.ps1 not found. Some features may not work correctly."
-    }
-} catch {
-    Write-Warning "Error during environment initialization: $_"
-}
-
 # Import all function files
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $functionFolders = @(
