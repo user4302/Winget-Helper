@@ -4,26 +4,10 @@ function Test-ConsoleGuiTools {
     param()
     
     try {
-        # First ensure PowerShellGet is available and working
-        try {
-            $null = Get-Command -Name Install-Module -ErrorAction Stop
-        }
-        catch {
-            Write-Host "PowerShellGet is required for GUI features. Attempting to install..." -ForegroundColor Yellow
-            
-            # Dot-source the Install-PowerShellGet function
-            $installScriptPath = Join-Path -Path $PSScriptRoot -ChildPath 'Install-PowerShellGet.ps1'
-            if (Test-Path $installScriptPath) {
-                . $installScriptPath
-                if (-not (Install-PowerShellGet)) {
-                    throw "Failed to install PowerShellGet"
-                }
-                # Force import after installation
-                Import-Module PowerShellGet -Force -ErrorAction Stop
-            }
-            else {
-                throw "Install-PowerShellGet.ps1 not found at $installScriptPath"
-            }
+        # Check if PowerShellGet is available
+        if (-not (Get-Command -Name Install-Module -ErrorAction SilentlyContinue)) {
+            Write-Error "PowerShellGet module is required but not found. It should have been installed during initialization."
+            return $false
         }
         
         # Check if ConsoleGuiTools is already installed and can be imported
@@ -37,10 +21,8 @@ function Test-ConsoleGuiTools {
         
         # If we get here, we need to install the module
         Write-Host "Microsoft.PowerShell.ConsoleGuiTools module not found. Installing..." -ForegroundColor Yellow
+        
         try {
-            # Ensure we're using TLS 1.2 for the download
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            
             # Install the module with retry logic
             $maxRetries = 2
             $retryCount = 0

@@ -4,6 +4,29 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
+# Import helper functions
+$scriptPath = $PSScriptRoot
+$helperPath = Join-Path -Path $scriptPath -ChildPath 'app\Functions\Helpers'
+if (Test-Path $helperPath) {
+    Get-ChildItem -Path $helperPath -Filter '*.ps1' | ForEach-Object {
+        try {
+            . $_.FullName
+            Write-Verbose "Imported helper: $($_.Name)"
+        } catch {
+            Write-Warning "Failed to import $($_.Name): $_"
+        }
+    }
+}
+
+# Initialize environment (install PowerShellGet if needed)
+try {
+    if (-not (Initialize-Environment)) {
+        Write-Warning "Failed to initialize environment. Some features may not work correctly."
+    }
+} catch {
+    Write-Warning "Error during environment initialization: $_"
+}
+
 # Global variables
 $script:isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator
