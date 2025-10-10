@@ -19,10 +19,11 @@ function Show-MainMenu {
     Write-Host "6. Export updates to CSV"
     Write-Host "7. Download and install from CSV"
     Write-Host "8. Install offline packages from CSV"
+    Write-Host "9. Search and install package"
     
     Write-Host "`n=== System ===" -ForegroundColor Green
-    Write-Host "9. Check winget version"
-    Write-Host "10. View logs"
+    Write-Host "10. Check winget version"
+    Write-Host "11. View logs"
 
     Write-Host "`n0. Exit"
 }

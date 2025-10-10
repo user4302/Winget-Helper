@@ -85,8 +85,9 @@ try {
             '6' { Invoke-ExportUpdatesToCsv; Pause-ForUser }
             '7' { Invoke-DownloadUsingCsv; Pause-ForUser }
             '8' { Invoke-InstallOfflinePackagesFromCsv; Pause-ForUser }
-            '9' { Invoke-CheckWingetVersion; Pause-ForUser }
-            '10' { Invoke-ViewLogs; Pause-ForUser }
+            '9' { Invoke-SearchAndInstallPackage; Pause-ForUser }
+            '10' { Invoke-CheckWingetVersion; Pause-ForUser }
+            '11' { Invoke-ViewLogs; Pause-ForUser }
             default {
                 Write-Host "Invalid selection. Please try again." -ForegroundColor Red
                 Start-Sleep -Seconds 1
