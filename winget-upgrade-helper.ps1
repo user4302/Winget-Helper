@@ -268,7 +268,7 @@ function Get-AvailableUpdates {
         
         # First, try with JSON output if available (winget 1.2+)
         try {
-            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements --output json 2>$null
+            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements 2>$null
             
             if ($output -and $output[0] -eq '[') {
                 $updatesJson = $output | ConvertFrom-Json
@@ -657,6 +657,9 @@ function Invoke-DownloadUsingCsv {
 function Invoke-InstallFromCsv {
     Write-Host "`n=== Install Updates from CSV ===" -ForegroundColor Yellow
     
+    # Check if ConsoleGuiTools is available
+    $guiToolsAvailable = Test-ConsoleGuiTools
+    
     # Prompt for CSV file or directory
     $inputPath = Read-Host "Enter path to CSV file or directory containing CSV files"
     
@@ -711,7 +714,7 @@ function Invoke-InstallFromCsv {
                 Available        = $_.Available
                 AvailableVersion = $_.Available  # For compatibility with Install-SelectedPackages
                 Source           = $_.Source
-                Selected         = $true
+                Selected         = $false
             }
         }
         
@@ -720,17 +723,71 @@ function Invoke-InstallFromCsv {
             return
         }
         
-        Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
-        $packages | Format-Table Name, Id, Available -AutoSize
+        $selectedPackages = @()
         
-        $confirmation = Read-Host "`nDo you want to install these packages? (Y/N)"
-        if ($confirmation -ne 'Y' -and $confirmation -ne 'y') {
-            Write-Host "Installation cancelled by user." -ForegroundColor Yellow
-            return
+        if ($guiToolsAvailable) {
+            # Use ConsoleGuiTools for selection with better formatting
+            $selected = $packages | Select-Object @{
+                Name = "Package"; 
+                Expression = { $_.Name }
+            },
+            @{
+                Name = "ID";
+                Expression = { $_.Id }
+            },
+            @{
+                Name = "Current"; 
+                Expression = { $_.Version }
+            },
+            @{
+                Name = "Available"; 
+                Expression = { $_.Available }
+            } |
+            Out-ConsoleGridView -Title "Select packages to install (Space to select, Enter to confirm)" -OutputMode Multiple
+            
+            if ($selected -and $selected.Count -gt 0) {
+                # Get the selected packages by ID
+                $selectedIds = $selected | ForEach-Object { $_.ID }
+                $selectedPackages = $packages | Where-Object { $_.Id -in $selectedIds } | ForEach-Object {
+                    $_.Selected = $true
+                    $_
+                }
+            }
+        } else {
+            # Fallback to basic selection
+            Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
+            $i = 1
+            $packages | ForEach-Object {
+                Write-Host "$i. $($_.Name) [$($_.Id)] ($($_.Version) -> $($_.Available))" -ForegroundColor Cyan
+                $i++
+            }
+            Write-Host "0. Cancel" -ForegroundColor Yellow
+
+            $selection = Read-Host "`nEnter the numbers of the packages to install (comma-separated) or press Enter to cancel"
+            
+            if (-not [string]::IsNullOrWhiteSpace($selection)) {
+                $indices = $selection -split ',' | ForEach-Object { [int]$_ - 1 } | Where-Object { $_ -ge 0 -and $_ -lt $packages.Count }
+                $selectedPackages = $indices | ForEach-Object { 
+                    $packages[$_].Selected = $true
+                    $packages[$_]
+                }
+            }
         }
         
-        # Call the existing Install-SelectedPackages function
-        Install-SelectedPackages -Packages $packages
+        if ($selectedPackages.Count -gt 0) {
+            Write-Host "`nSelected $($selectedPackages.Count) packages for installation:" -ForegroundColor Green
+            $selectedPackages | Format-Table Name, Id, Available -AutoSize
+            
+            $confirmation = Read-Host "`nDo you want to install these packages? (Y/N)"
+            if ($confirmation -eq 'Y' -or $confirmation -eq 'y') {
+                # Call the existing Install-SelectedPackages function with selected packages
+                Install-SelectedPackages -Packages $selectedPackages
+            } else {
+                Write-Host "Installation cancelled by user." -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+        }
     }
     catch {
         Write-Host "Error processing CSV file: $_" -ForegroundColor Red
@@ -807,7 +864,7 @@ function Invoke-SearchAndDownloadPackage {
         # Run winget search command with JSON output if available
         $useJson = $true
         try {
-            $searchOutput = & $script:wingetPath search $searchTerm --accept-source-agreements --output json 2>$null
+            $searchOutput = & $script:wingetPath search $searchTerm --accept-source-agreements 2>$null
             if (-not $searchOutput -or $searchOutput[0] -ne '[') {
                 throw "JSON output not available"
             }
@@ -1312,7 +1369,7 @@ function Show-MainMenu {
 #endregion
 
 #region Menu Action Functions
-{{ ... }}
+{ { ... } }
 
 function Invoke-DownloadPendingUpdates {
     Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
@@ -1346,7 +1403,8 @@ function Invoke-DownloadPendingUpdates {
             
             if ($upgradesList.Count -gt 0) {
                 Download-OfflineInstallers -Packages $upgradesList -BaseDownloadDirectory $downloadDir
-            } else {
+            }
+            else {
                 Write-Host "No valid packages selected for download." -ForegroundColor Yellow
             }
         }
@@ -1485,7 +1543,8 @@ function Invoke-ImportUpdatesFromCsv {
                 if ($process.ExitCode -eq 0) {
                     Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
                     $successCount++
-                } else {
+                }
+                else {
                     Write-Host "Failed to install $($pkg.Name) (Exit code: $($process.ExitCode))" -ForegroundColor Red
                     $failCount++
                 }
@@ -1520,7 +1579,8 @@ function Invoke-ListAvailableUpdates {
     if ($updates) {
         $updates | Format-Table -AutoSize
         Write-Host "`nFound $($updates.Count) available updates." -ForegroundColor Green
-    } else {
+    }
+    else {
         Write-Host "No updates available." -ForegroundColor Yellow
     }
 }

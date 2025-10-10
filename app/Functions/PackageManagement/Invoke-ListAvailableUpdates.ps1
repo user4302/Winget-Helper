@@ -3,7 +3,7 @@ function Invoke-ListAvailableUpdates {
     $updates = Get-AvailableUpdates
     
     if ($updates) {
-        $updates | Format-Table -AutoSize
+        $updates | Select-Object Name, Id, Version, Available | Format-Table -AutoSize
         Write-Host "`nFound $($updates.Count) available updates." -ForegroundColor Green
     } else {
         Write-Host "No updates available." -ForegroundColor Yellow

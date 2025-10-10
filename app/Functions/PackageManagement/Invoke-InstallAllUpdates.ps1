@@ -5,8 +5,13 @@ function Invoke-InstallAllUpdates {
         return
     }
     
-    $confirmation = Read-Host "Are you sure you want to install all $($updates.Count) available updates? (Y/N)"
+    Write-Host "`nThe following packages will be installed/upgraded:" -ForegroundColor Cyan
+    $updates | Select-Object Name, Id, Version, Available | Format-Table -AutoSize
+    
+    $confirmation = Read-Host "`nAre you sure you want to install all $($updates.Count) available updates? (Y/N)"
     if ($confirmation -eq 'Y' -or $confirmation -eq 'y') {
         Install-SelectedPackages -Packages $updates
+    } else {
+        Write-Host "Operation cancelled by user." -ForegroundColor Yellow
     }
 }
