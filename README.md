@@ -1,9 +1,11 @@
 # Winget Upgrade Helper
 
-[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A powerful PowerShell script to help manage Windows package updates using winget with an intuitive interface and advanced features. This tool simplifies package management with a user-friendly menu system, batch operations, and comprehensive logging.
+A powerful PowerShell module to help manage Windows package updates using winget with an intuitive interface and advanced features. This tool simplifies package management with a modular architecture, user-friendly menu system, batch operations, and comprehensive logging.
+
+> **Note:** Version 0.5.0 introduces a new modular architecture. Please uninstall any previous versions before upgrading.
 
 ## ✨ Features
 
@@ -46,6 +48,33 @@ A powerful PowerShell script to help manage Windows package updates using winget
 - 🛡️ Safety features like `-WhatIf` and `-Force` parameters
 - 📝 Comprehensive error handling and recovery
 - 🚀 Optimized performance for large package lists
+
+## 🚀 Getting Started
+
+### Installation
+
+```powershell
+# Run the installer script
+.\install.ps1
+```
+
+This will:
+1. Create a directory in `%LOCALAPPDATA%\winget-upgrade-helper`
+2. Download all necessary files
+3. Add the directory to your PATH
+4. Create a `wuh` command for easy access
+
+### Usage
+
+```powershell
+# Start the interactive menu
+wuh
+
+# Or run specific commands
+wuh list
+wuh install <package>
+wuh update
+```
 
 ### Prerequisites
 

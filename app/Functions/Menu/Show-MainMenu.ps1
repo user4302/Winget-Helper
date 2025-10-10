@@ -1,6 +1,6 @@
 function Show-MainMenu {
     param (
-        [string]$Title = 'Winget Upgrade Helper v0.2.0'
+        [string]$Title = 'Winget Upgrade Helper v0.3.0'
     )
     
     Clear-Host

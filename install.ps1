@@ -6,21 +6,41 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 
 .DESCRIPTION
     This script will:
-    1. Create a Scripts directory if it doesn't exist
-    2. Download the latest wuh.ps1 script
+    1. Create a target directory in %LOCALAPPDATA%
+    2. Download and extract the app folder contents
     3. Create a wuh.cmd wrapper
-    4. Add the Scripts directory to the user's PATH if needed
+    4. Add the directory to the user's PATH if needed
 #>
 
 # Configuration
 $scriptName = "wuh"
-# Add timestamp to URL to prevent caching
-$timestamp = Get-Date -Format "yyyyMMddHHmmss"
-$scriptUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/winget-upgrade-helper.ps1?t=$timestamp"
-# Use local app data instead of Program Files to avoid needing admin
+$repoBaseUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/app"
 $targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
-$psScriptPath = Join-Path -Path $targetDir -ChildPath "$scriptName.ps1"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
+
+# Function to download a file from the repository
+function Get-RepoFile {
+    param (
+        [string]$relativePath
+    )
+    $url = "$repoBaseUrl/$relativePath"
+    $targetPath = Join-Path -Path $targetDir -ChildPath $relativePath
+    
+    # Ensure target directory exists
+    $targetDirPath = Split-Path -Parent $targetPath
+    if (-not (Test-Path -Path $targetDirPath)) {
+        New-Item -ItemType Directory -Path $targetDirPath -Force | Out-Null
+    }
+    
+    Write-Host "Downloading $relativePath..." -ForegroundColor Cyan
+    try {
+        Invoke-WebRequest -Uri $url -OutFile $targetPath -ErrorAction Stop
+    }
+    catch {
+        Write-Host "Error downloading $relativePath : $_" -ForegroundColor Red
+        exit 1
+    }
+}
 
 # Ensure target directory exists
 if (-not (Test-Path -Path $targetDir)) {
@@ -28,25 +48,47 @@ if (-not (Test-Path -Path $targetDir)) {
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 }
 
-# Download the script
-Write-Host "Downloading $scriptName.ps1..." -ForegroundColor Cyan
-try {
-    Invoke-WebRequest -Uri $scriptUrl -OutFile $psScriptPath -ErrorAction Stop
-    Write-Host "Downloaded $scriptName.ps1 successfully" -ForegroundColor Green
-}
-catch {
-    Write-Host "Error downloading $scriptName.ps1: $_" -ForegroundColor Red
-    exit 1
+# Download app folder structure and files
+$appFiles = @(
+    "main.ps1",
+    "Functions/Helpers/Get-DownloadDirectory.ps1",
+    "Functions/Helpers/Get-DownloadsFolder.ps1",
+    "Functions/Helpers/Pause-ForUser.ps1",
+    "Functions/Helpers/Test-IsAdmin.ps1",
+    "Functions/Helpers/Test-WingetAvailable.ps1",
+    "Functions/Logging/Clear-OldLogs.ps1",
+    "Functions/Logging/Invoke-ViewLogs.ps1",
+    "Functions/Logging/Write-Log.ps1",
+    "Functions/Menu/Invoke-CheckWingetVersion.ps1",
+    "Functions/Menu/Invoke-DownloadPendingUpdates.ps1",
+    "Functions/Menu/Invoke-ImportUpdatesFromCsv.ps1",
+    "Functions/Menu/Invoke-InstallOfflinePackagesFromCsv.ps1",
+    "Functions/Menu/Show-MainMenu.ps1",
+    "Functions/PackageManagement/Download-OfflineInstallers.ps1",
+    "Functions/PackageManagement/Get-AvailableUpdates.ps1",
+    "Functions/PackageManagement/Install-OfflinePackages.ps1",
+    "Functions/PackageManagement/Install-SelectedPackages.ps1",
+    "Functions/PackageManagement/Invoke-DownloadUsingCsv.ps1",
+    "Functions/PackageManagement/Invoke-ExportUpdatesToCsv.ps1",
+    "Functions/PackageManagement/Invoke-InstallAllUpdates.ps1",
+    "Functions/PackageManagement/Invoke-InstallFromCsv.ps1",
+    "Functions/PackageManagement/Invoke-InstallSpecificUpdates.ps1",
+    "Functions/PackageManagement/Invoke-ListAvailableUpdates.ps1",
+    "Functions/PackageManagement/Invoke-SearchAndDownloadPackage.ps1"
+)
+
+foreach ($file in $appFiles) {
+    Get-RepoFile -relativePath $file
 }
 
 # Create batch file wrapper
 $batchContent = @"
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0$scriptName.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0app\main.ps1" %*
 "@
 
 $batchContent | Out-File -FilePath $batchPath -Encoding ASCII
-Write-Host "Created $scriptName.cmd wrapper" -ForegroundColor Green
+Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
 $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
