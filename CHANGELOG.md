@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New 'Search and install package' feature (option 9 in Management section)
 - Interactive package search and installation functionality
 - Separate ID column in package selection grids for better readability
+- CLI-based confirmation for package installation
 
 ### Changed
 
@@ -25,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reorganized menu structure for better logical grouping
 - Updated main script to handle new menu options (now 11 total options)
 - Standardized package display format across search/download and search/install functions
+- Replaced ConsoleGuiTools with default CLI for package installation confirmation
+- Improved CLI confirmation display with clear package details
 
 ## [0.5.0] - 2025-10-10
 

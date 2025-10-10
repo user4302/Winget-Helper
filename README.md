@@ -1,11 +1,11 @@
 # Winget Upgrade Helper
 
-[![Version](https://img.shields.io/badge/version-0.5.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.1-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 A powerful PowerShell module to help manage Windows package updates using winget with an intuitive interface and advanced features. This tool simplifies package management with a modular architecture, user-friendly menu system, batch operations, and comprehensive logging.
 
-> **Note:** Version 0.5.0 introduces a new modular architecture. Please uninstall any previous versions before upgrading.
+> **Note:** Version 0.5.1 introduces improved package installation confirmation and CLI experience. Please uninstall any previous versions before upgrading.
 
 ## ✨ Features
 
@@ -13,7 +13,7 @@ A powerful PowerShell module to help manage Windows package updates using winget
 - ✅ Check for available updates across all sources
 - 📋 List updates in a clean, readable table format
 - ⚡ Install updates individually or in batches
-- 🔍 Search and install packages directly from the repository
+- 🔍 Search and install packages directly from the repository with clear CLI confirmation
 - 💾 Export/import update lists via CSV
 - 📥 Download and install offline packages
 
@@ -30,7 +30,7 @@ A powerful PowerShell module to help manage Windows package updates using winget
 - 📦 Batch processing of multiple packages
 
 ### Enhanced Experience
-- 🎨 Color-coded console output
+- 🎨 Color-coded console output with improved readability
 - 📊 Progress indicators for long operations
 - 🔍 Search and filter packages
 - 📝 Comprehensive logging system
