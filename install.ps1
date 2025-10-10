@@ -42,6 +42,29 @@ function Get-RepoFile {
     }
 }
 
+# Function to create the run.ps1 launcher
+function New-RunLauncher {
+    $runScriptContent = @'
+# This launcher script handles the execution policy and runs the main script
+# Set execution policy for this process only
+$ErrorActionPreference = 'Stop'
+
+try {
+    # Run the main script with bypassed execution policy
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\app\main.ps1" @args
+    exit $LASTEXITCODE
+}
+catch {
+    Write-Host "Error: $_" -ForegroundColor Red
+    exit 1
+}
+'@
+
+    $runScriptPath = Join-Path -Path $targetDir -ChildPath 'run.ps1'
+    $runScriptContent | Out-File -FilePath $runScriptPath -Encoding UTF8 -Force
+    Write-Host "Created run.ps1 launcher" -ForegroundColor Green
+}
+
 # Ensure target directory exists
 if (-not (Test-Path -Path $targetDir)) {
     Write-Host "Creating directory: $targetDir" -ForegroundColor Cyan
@@ -81,13 +104,13 @@ foreach ($file in $appFiles) {
     Get-RepoFile -relativePath $file
 }
 
-# Create batch file wrapper
-$batchContent = @"
-@echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0app\main.ps1" %*
-"@
+# Create the run.ps1 launcher
+New-RunLauncher
 
-$batchContent | Out-File -FilePath $batchPath -Encoding ASCII
+# Create the wuh.cmd wrapper
+$batchContent = "@echo off`r`n"
+$batchContent += "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0run.ps1`" %*"
+$batchContent | Out-File -FilePath $batchPath -Encoding ASCII -Force
 Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
@@ -95,7 +118,6 @@ $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($currentPath -notlike "*$targetDir*") {
     Write-Host "Adding $targetDir to your user PATH..." -ForegroundColor Cyan
     [Environment]::SetEnvironmentVariable('Path', "$currentPath;$targetDir", 'User')
-    $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ";" + [System.Environment]::GetEnvironmentVariable('Path', 'User')
     Write-Host "Added $targetDir to your user PATH" -ForegroundColor Green
 }
 
