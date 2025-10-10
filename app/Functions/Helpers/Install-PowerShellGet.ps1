@@ -4,33 +4,44 @@ function Install-PowerShellGet {
     param()
 
     try {
-        # Check if already installed
-        if (Get-Module -ListAvailable -Name PowerShellGet) {
-            Write-Verbose "PowerShellGet is already installed"
-            return $true
+        # Check if already installed and can be imported
+        if (Get-Module -ListAvailable -Name PowerShellGet -ErrorAction SilentlyContinue) {
+            try {
+                Import-Module PowerShellGet -Force -ErrorAction Stop
+                Write-Verbose "PowerShellGet is already installed and imported"
+                return $true
+            }
+            catch {
+                Write-Verbose "PowerShellGet found but failed to import: $_"
+                # Continue with installation
+            }
         }
 
-        Write-Host "PowerShellGet module not found. Installing..." -ForegroundColor Yellow
+        Write-Host "PowerShellGet module not found or needs update. Installing..." -ForegroundColor Yellow
         
         # Set TLS 1.2 for secure download
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-        # Install based on PowerShell version
-        if ($PSVersionTable.PSVersion.Major -eq 5) {
-            Write-Host "Installing NuGet package provider..." -ForegroundColor Cyan
-            $null = Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser
-            
-            Write-Host "Installing PowerShellGet..." -ForegroundColor Cyan
-            $null = Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck
-        }
-        else {
-            # For PowerShell 6+
-            Write-Host "Installing PowerShellGet for PowerShell Core..." -ForegroundColor Cyan
-            $null = Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck
+        # Install NuGet provider if needed
+        if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) {
+            Write-Host "installing NuGet package provider..." -ForegroundColor Cyan
+            $null = Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser -ErrorAction Stop
         }
 
+        # Force import PackageManagement to ensure latest version
+        Remove-Module -Name PackageManagement -ErrorAction SilentlyContinue
+        Import-Module PackageManagement -Force -ErrorAction Stop
+
+        # Install PowerShellGet
+        Write-Host "installing PowerShellGet..." -ForegroundColor Cyan
+        $null = Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
+
+        # Force import the new module
+        Remove-Module -Name PowerShellGet -ErrorAction SilentlyContinue
+        Import-Module PowerShellGet -Force -ErrorAction Stop
+
         # Verify installation
-        if (Get-Module -ListAvailable -Name PowerShellGet) {
+        if (Get-Command -Name Install-Module -ErrorAction SilentlyContinue) {
             Write-Host "PowerShellGet installed successfully." -ForegroundColor Green
             return $true
         }
