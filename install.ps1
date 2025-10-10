@@ -62,9 +62,13 @@ function New-RunLauncher {
 # Set execution policy for this process only
 $ErrorActionPreference = 'Stop'
 
+# Set the working directory to the script's directory
+$scriptPath = $PSScriptRoot
+$mainScriptPath = Join-Path -Path $scriptPath -ChildPath "app\main.ps1"
+
 try {
     # Run the main script with bypassed execution policy
-    & powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\main.ps1" @args
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$mainScriptPath" @args
     exit $LASTEXITCODE
 }
 catch {
