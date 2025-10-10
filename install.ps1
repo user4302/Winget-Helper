@@ -33,7 +33,8 @@ function Get-RepoFile {
     $url = "$baseUrl/$relativePath"
     $targetPath = if ($baseUrl -eq $appBaseUrl) {
         Join-Path -Path $appDir -ChildPath (Split-Path -Path $relativePath -Leaf)
-    } else {
+    }
+    else {
         Join-Path -Path $targetDir -ChildPath (Split-Path -Path $relativePath -Leaf)
     }
     
@@ -106,13 +107,13 @@ $appFiles = @(
     "Functions/Helpers/Get-DownloadDirectory.ps1",
     "Functions/Helpers/Get-DownloadsFolder.ps1",
     "Functions/Helpers/Pause-ForUser.ps1",
+    "Functions/Helpers/Test-ConsoleGuiTools.ps1",
     "Functions/Helpers/Test-IsAdmin.ps1",
     "Functions/Helpers/Test-WingetAvailable.ps1",
     "Functions/Logging/Clear-OldLogs.ps1",
     "Functions/Logging/Invoke-ViewLogs.ps1",
     "Functions/Logging/Write-Log.ps1",
     "Functions/Menu/Invoke-CheckWingetVersion.ps1",
-    "Functions/Menu/Invoke-DownloadPendingUpdates.ps1",
     "Functions/Menu/Invoke-ImportUpdatesFromCsv.ps1",
     "Functions/Menu/Invoke-InstallOfflinePackagesFromCsv.ps1",
     "Functions/Menu/Show-MainMenu.ps1",
