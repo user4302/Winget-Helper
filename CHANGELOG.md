@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved error handling and user feedback during script execution
 - New 'Search and install package' feature (option 9 in Management section)
 - Interactive package search and installation functionality
+- Separate ID column in package selection grids for better readability
 
 ### Changed
 
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved error handling and user feedback
 - Reorganized menu structure for better logical grouping
 - Updated main script to handle new menu options (now 11 total options)
+- Standardized package display format across search/download and search/install functions
 
 ## [0.5.0] - 2025-10-10
 
@@ -44,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed issues with function loading order
 - Resolved path resolution problems in installation
 - Improved compatibility with different system configurations
+- Fixed package search result parsing to handle names with spaces
+- Corrected field mapping in package selection
+- Improved reliability of package search in both GUI and console modes
 
 ## [0.4.0] - 2025-10-10
 

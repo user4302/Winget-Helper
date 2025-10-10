@@ -8,7 +8,7 @@ function Get-AvailableUpdates {
         Write-Host "Using direct winget command..." -ForegroundColor Cyan
         
         try {
-            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements --output json 2>$null
+            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements 2>$null
             
             if ($output -and $output[0] -eq '[') {
                 $updatesJson = $output | ConvertFrom-Json

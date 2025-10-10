@@ -268,7 +268,7 @@ function Get-AvailableUpdates {
         
         # First, try with JSON output if available (winget 1.2+)
         try {
-            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements --output json 2>$null
+            $output = & $script:wingetPath upgrade --include-unknown --accept-source-agreements 2>$null
             
             if ($output -and $output[0] -eq '[') {
                 $updatesJson = $output | ConvertFrom-Json
@@ -807,7 +807,7 @@ function Invoke-SearchAndDownloadPackage {
         # Run winget search command with JSON output if available
         $useJson = $true
         try {
-            $searchOutput = & $script:wingetPath search $searchTerm --accept-source-agreements --output json 2>$null
+            $searchOutput = & $script:wingetPath search $searchTerm --accept-source-agreements 2>$null
             if (-not $searchOutput -or $searchOutput[0] -ne '[') {
                 throw "JSON output not available"
             }
@@ -1312,7 +1312,7 @@ function Show-MainMenu {
 #endregion
 
 #region Menu Action Functions
-{{ ... }}
+{ { ... } }
 
 function Invoke-DownloadPendingUpdates {
     Write-Host "`n=== Download Pending Updates ===" -ForegroundColor Yellow
@@ -1346,7 +1346,8 @@ function Invoke-DownloadPendingUpdates {
             
             if ($upgradesList.Count -gt 0) {
                 Download-OfflineInstallers -Packages $upgradesList -BaseDownloadDirectory $downloadDir
-            } else {
+            }
+            else {
                 Write-Host "No valid packages selected for download." -ForegroundColor Yellow
             }
         }
@@ -1485,7 +1486,8 @@ function Invoke-ImportUpdatesFromCsv {
                 if ($process.ExitCode -eq 0) {
                     Write-Host "Successfully installed $($pkg.Name)" -ForegroundColor Green
                     $successCount++
-                } else {
+                }
+                else {
                     Write-Host "Failed to install $($pkg.Name) (Exit code: $($process.ExitCode))" -ForegroundColor Red
                     $failCount++
                 }
@@ -1520,7 +1522,8 @@ function Invoke-ListAvailableUpdates {
     if ($updates) {
         $updates | Format-Table -AutoSize
         Write-Host "`nFound $($updates.Count) available updates." -ForegroundColor Green
-    } else {
+    }
+    else {
         Write-Host "No updates available." -ForegroundColor Yellow
     }
 }
