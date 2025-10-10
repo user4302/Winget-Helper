@@ -4,26 +4,6 @@ function Test-ConsoleGuiTools {
     param()
     
     try {
-        # Check if PowerShellGet is available
-        try {
-            # Try to import the module first
-            Import-Module PowerShellGet -ErrorAction Stop
-        }
-        catch {
-            Write-Warning "PowerShellGet module is not available: $_"
-            try {
-                # Try to install if not available
-                Write-Host "Attempting to install PowerShellGet..." -ForegroundColor Yellow
-                Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
-                Import-Module PowerShellGet -Force -ErrorAction Stop
-                Write-Host "PowerShellGet installed successfully" -ForegroundColor Green
-            }
-            catch {
-                Write-Error "Failed to install/load PowerShellGet: $_"
-                return $false
-            }
-        }
-        
         # Check if ConsoleGuiTools is already installed and can be imported
         try {
             Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
@@ -51,12 +31,10 @@ function Test-ConsoleGuiTools {
                     # Try to uninstall any broken installations first
                     $null = Uninstall-Module -Name Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction SilentlyContinue
                     
-                    # Install the module
+                    # Install the module with force to accept all prompts
                     $null = Install-Module -Name Microsoft.PowerShell.ConsoleGuiTools `
                         -Force `
                         -Scope CurrentUser `
-                        -SkipPublisherCheck `
-                        -AcceptLicense `
                         -ErrorAction Stop
                     
                     $installed = $true
