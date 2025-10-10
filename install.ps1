@@ -201,17 +201,43 @@ Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
 $currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-$pathToAdd = $targetDir  # This should be the directory containing wuh.cmd (e.g., C:\Users\User\AppData\Local\winget-upgrade-helper)
+# Normalize paths for comparison (remove trailing backslashes)
+$pathToAdd = $targetDir.TrimEnd('\')
+$pathIncluded = $false
 
-if ($currentPath -notlike "*$pathToAdd*") {
+# Check if path already exists in PATH (with or without trailing backslash)
+$pathParts = $currentPath -split ';' | ForEach-Object { $_.TrimEnd('\') }
+if ($pathParts -contains $pathToAdd) {
+    Write-Host "✓ $pathToAdd is already in your user PATH" -ForegroundColor Green
+    $pathIncluded = $true
+}
+
+if (-not $pathIncluded) {
     Write-Host "Adding $pathToAdd to your user PATH..." -ForegroundColor Cyan
-    $newPath = if ($currentPath -like '*;') {
-        "$currentPath$pathToAdd"
-    } else {
-        "$currentPath;$pathToAdd"
+    try {
+        # Add to PATH if it's not empty and doesn't end with a semicolon
+        $newPath = if ($currentPath -and -not $currentPath.EndsWith(';')) {
+            "$currentPath;$pathToAdd"
+        } else {
+            "$currentPath$pathToAdd"
+        }
+        
+        # Update the PATH
+        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+        
+        # Verify the update
+        $updatedPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        if ($updatedPath -like "*$pathToAdd*") {
+            Write-Host "✓ Added $pathToAdd to your user PATH" -ForegroundColor Green
+        } else {
+            Write-Host "! PATH update may not have been successful. Please check your PATH manually." -ForegroundColor Yellow
+            Write-Host "  You may need to add this to your PATH: $pathToAdd" -ForegroundColor Yellow
+        }
     }
-    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-    Write-Host "Added $pathToAdd to your user PATH" -ForegroundColor Green
+    catch {
+        Write-Host "! Failed to update PATH: $_" -ForegroundColor Red
+        Write-Host "  Please add this directory to your PATH manually: $pathToAdd" -ForegroundColor Yellow
+    }
 }
 
 Write-Host "`nInstallation complete!" -ForegroundColor Green

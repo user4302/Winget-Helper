@@ -46,10 +46,18 @@ if (Test-Path -Path $batchPath) {
     }
 }
 
-# Remove the target directory and all its contents
-if (Test-Path -Path $targetDir) {
-    $newPath = ($currentPath -split ';' | Where-Object { $_ -ne $targetDir -and $_ -ne "" }) -join ';'
+# Get current PATH before removing anything
+$currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+
+# Remove from PATH if present
+if ($currentPath -like "*$targetDir*") {
     try {
+        $newPath = ($currentPath -split ';' | Where-Object { 
+            $_ -ne $targetDir -and 
+            $_ -ne "$targetDir\" -and 
+            $_ -ne "" 
+        }) -join ';'
+        
         [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
         Write-Host "Removed $targetDir from your user PATH" -ForegroundColor Green
         Write-Host "Restart any open terminals for PATH changes to take effect" -ForegroundColor Yellow
@@ -57,6 +65,22 @@ if (Test-Path -Path $targetDir) {
     catch {
         Write-Host "Error updating PATH: $_" -ForegroundColor Red
         Write-Host "You may need to manually remove $targetDir from your PATH" -ForegroundColor Yellow
+    }
+}
+
+# Remove the target directory and all its contents
+if (Test-Path -Path $targetDir) {
+    try {
+        # Force remove everything in the directory
+        Get-ChildItem -Path $targetDir -Recurse -Force | Remove-Item -Force -Recurse -ErrorAction Stop
+        # Remove the directory itself
+        Remove-Item -Path $targetDir -Force -Recurse -ErrorAction Stop
+        Write-Host "Removed installation directory: $targetDir" -ForegroundColor Green
+        $filesRemoved = $true
+    }
+    catch {
+        Write-Host "Error removing directory $targetDir : $_" -ForegroundColor Red
+        Write-Host "Some files might still be in use. Please close any running instances and try again." -ForegroundColor Yellow
     }
 }
 
