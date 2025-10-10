@@ -192,8 +192,15 @@ foreach ($file in $appFiles) {
 # Ensure run.ps1 is executable
 
 # Create the wuh.cmd wrapper
-$batchContent = "@echo off`r`n"
-$batchContent += "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0run.ps1`" %*"
+$batchContent = @"
+@echo off
+setlocal
+set "PS_EXE=pwsh.exe"
+where %PS_EXE% >nul 2>&1
+if %ERRORLEVEL% NEQ 0 set "PS_EXE=powershell.exe"
+
+%PS_EXE% -NoProfile -ExecutionPolicy Bypass -Command "& {Import-Module PowerShellGet -Force; & '%~dp0run.ps1' %*}"
+"@
 $batchContent | Out-File -FilePath $batchPath -Encoding ASCII -Force
 Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
