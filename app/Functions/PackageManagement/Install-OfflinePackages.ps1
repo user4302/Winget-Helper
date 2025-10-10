@@ -200,7 +200,7 @@ function Install-OfflinePackages {
                     $successCount++
                 }
                 else {
-                    $exitCode = $process ? $process.ExitCode : "N/A"
+                    $exitCode = if ($process) { $process.ExitCode } else { "N/A" }
                     Write-Host "Failed to install $pkgName. Exit code: $exitCode" -ForegroundColor Red
                     $failedCount++
                 }
