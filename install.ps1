@@ -55,6 +55,36 @@ function Get-RepoFile {
     }
 }
 
+# Function to install PowerShellGet if not available
+function Install-PowerShellGetIfNeeded {
+    try {
+        # Check if PowerShellGet is already installed
+        $psGet = Get-Module -ListAvailable -Name PowerShellGet -ErrorAction Stop
+        
+        if (-not $psGet -or ($psGet.Version -lt [Version]'2.2.5')) {
+            Write-Host "Installing/Updating PowerShellGet..." -ForegroundColor Cyan
+            
+            # Install NuGet provider if needed
+            if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) {
+                Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+            }
+            
+            # Install or update PowerShellGet
+            Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
+            
+            # Import the module to make it available in the current session
+            Import-Module PowerShellGet -Force -ErrorAction Stop
+            
+            Write-Host "PowerShellGet installed/updated successfully" -ForegroundColor Green
+        }
+        return $true
+    }
+    catch {
+        Write-Host "Warning: Failed to install/update PowerShellGet: $_" -ForegroundColor Yellow
+        return $false
+    }
+}
+
 # Function to create the run.ps1 launcher
 function New-RunLauncher {
     $runScriptContent = @'
@@ -82,17 +112,25 @@ catch {
     Write-Host "Created run.ps1 launcher" -ForegroundColor Green
 }
 
+# Ensure PowerShellGet is installed first
+Write-Host "Checking for PowerShellGet..." -ForegroundColor Cyan
+if (-not (Install-PowerShellGetIfNeeded)) {
+    Write-Host "Warning: PowerShellGet installation failed. Some features may not work correctly." -ForegroundColor Yellow
+}
+
 # Ensure target directory exists
 if (-not (Test-Path -Path $targetDir)) {
     Write-Host "Creating directory: $targetDir" -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 }
 
-# Clean up existing installation
+# Clean up existing installation (except PowerShell modules)
 if (Test-Path -Path $targetDir) {
     Write-Host "Removing existing installation..." -ForegroundColor Yellow
     try {
-        Remove-Item -Path "$targetDir\*" -Recurse -Force -ErrorAction Stop
+        # Remove everything except PowerShell modules
+        Get-ChildItem -Path $targetDir -Exclude 'PowerShell','WindowsPowerShell' | 
+            Remove-Item -Recurse -Force -ErrorAction Stop
         Write-Host "Removed existing installation files" -ForegroundColor Green
     }
     catch {
