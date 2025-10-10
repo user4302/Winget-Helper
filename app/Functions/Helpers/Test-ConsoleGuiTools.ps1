@@ -4,51 +4,23 @@ function Test-ConsoleGuiTools {
     param()
     
     try {
-        # Check if ConsoleGuiTools is already installed and can be imported
+        # First, try to import the module
         try {
             Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
             return $true
         }
         catch {
-            Write-Verbose "Microsoft.PowerShell.ConsoleGuiTools not found or failed to import: $_"
+            Write-Verbose "Microsoft.PowerShell.ConsoleGuiTools not found, attempting to install..."
         }
-        
-        # If we get here, we need to install the module
-        Write-Host "Microsoft.PowerShell.ConsoleGuiTools module not found. Installing..." -ForegroundColor Yellow
+
+        # If we get here, try to install the module
+        Write-Host "Microsoft.PowerShell.ConsoleGuiTools not found. Installing..." -ForegroundColor Yellow
         
         try {
-            # Install the module with retry logic
-            $maxRetries = 2
-            $retryCount = 0
-            $installed = $false
+            # Install the module
+            Install-Module -Name Microsoft.PowerShell.ConsoleGuiTools -Force -Scope CurrentUser -ErrorAction Stop
             
-            while (-not $installed -and $retryCount -lt $maxRetries) {
-                try {
-                    if ($retryCount -gt 0) {
-                        Write-Host "Retry $retryCount of $maxRetries..." -ForegroundColor Yellow
-                    }
-                    
-                    # Try to uninstall any broken installations first
-                    $null = Uninstall-Module -Name Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction SilentlyContinue
-                    
-                    # Install the module with force to accept all prompts
-                    $null = Install-Module -Name Microsoft.PowerShell.ConsoleGuiTools `
-                        -Force `
-                        -Scope CurrentUser `
-                        -ErrorAction Stop
-                    
-                    $installed = $true
-                }
-                catch {
-                    $retryCount++
-                    if ($retryCount -ge $maxRetries) {
-                        throw $_
-                    }
-                    Start-Sleep -Seconds 2
-                }
-            }
-            
-            # Final import attempt
+            # Import the newly installed module
             Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop
             Write-Host "Microsoft.PowerShell.ConsoleGuiTools installed successfully." -ForegroundColor Green
             return $true
