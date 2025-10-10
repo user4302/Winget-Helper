@@ -84,17 +84,8 @@ if (-not (Test-Path -Path $targetDir)) {
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 }
 
-# Download run.ps1 from the root of the repository
-Write-Host "Downloading run.ps1..." -ForegroundColor Cyan
-try {
-    $runScriptContent = Invoke-WebRequest -Uri $runScriptUrl -UseBasicParsing -ErrorAction Stop
-    $runScriptContent.Content | Out-File -FilePath (Join-Path -Path $targetDir -ChildPath "run.ps1") -Encoding UTF8 -Force
-    Write-Host "Downloaded run.ps1" -ForegroundColor Green
-}
-catch {
-    Write-Host "Error downloading run.ps1 : $_" -ForegroundColor Red
-    exit 1
-}
+# Create run.ps1 launcher directly
+New-RunLauncher
 
 # Clean up existing installation
 if (Test-Path -Path $targetDir) {
