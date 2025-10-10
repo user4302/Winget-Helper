@@ -19,9 +19,6 @@ $targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
 $envPath = $targetDir  # This will be added to the PATH
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
 $appDir = Join-Path -Path $targetDir -ChildPath "app"
-
-# Repository paths
-$runScriptUrl = "$repoBaseUrl/-/raw/main/run.ps1"
 $appBaseUrl = "$repoBaseUrl/-/raw/main/app"
 
 # Function to download a file from the repository
@@ -55,35 +52,6 @@ function Get-RepoFile {
     }
 }
 
-# Function to install PowerShellGet if not available
-function Install-PowerShellGetIfNeeded {
-    try {
-        # Check if PowerShellGet is already installed
-        $psGet = Get-Module -ListAvailable -Name PowerShellGet -ErrorAction Stop
-        
-        if (-not $psGet -or ($psGet.Version -lt [Version]'2.2.5')) {
-            Write-Host "Installing/Updating PowerShellGet..." -ForegroundColor Cyan
-            
-            # Install NuGet provider if needed
-            if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) {
-                Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
-            }
-            
-            # Install or update PowerShellGet
-            Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
-            
-            # Import the module to make it available in the current session
-            Import-Module PowerShellGet -Force -ErrorAction Stop
-            
-            Write-Host "PowerShellGet installed/updated successfully" -ForegroundColor Green
-        }
-        return $true
-    }
-    catch {
-        return $false
-    }
-}
-
 # Function to create the run.ps1 launcher
 function New-RunLauncher {
     $runScriptContent = @'
@@ -114,11 +82,6 @@ catch {
     Write-Host "Created run.ps1 launcher" -ForegroundColor Green
 }
 
-# Ensure PowerShellGet is installed first
-Write-Host "Checking for PowerShellGet..." -ForegroundColor Cyan
-if (-not (Install-PowerShellGetIfNeeded)) {
-    Write-Host "Warning: PowerShellGet installation failed. Some features may not work correctly." -ForegroundColor Yellow
-}
 
 # Ensure target directory exists
 if (-not (Test-Path -Path $targetDir)) {
