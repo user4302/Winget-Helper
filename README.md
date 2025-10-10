@@ -13,6 +13,7 @@ A powerful PowerShell module to help manage Windows package updates using winget
 - ✅ Check for available updates across all sources
 - 📋 List updates in a clean, readable table format
 - ⚡ Install updates individually or in batches
+- 🔍 Search and install packages directly from the repository
 - 💾 Export/import update lists via CSV
 - 📥 Download and install offline packages
 

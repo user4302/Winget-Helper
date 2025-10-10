@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `run.ps1` launcher for better execution policy handling
 - Automatic execution policy bypass for seamless script execution
 - Improved error handling and user feedback during script execution
+- New 'Search and install package' feature (option 9 in Management section)
+- Interactive package search and installation functionality
 
 ### Changed
 
@@ -19,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Modified installation process to include the launcher
 - Enhanced PATH management in install/uninstall scripts
 - Improved error handling and user feedback
+- Reorganized menu structure for better logical grouping
+- Updated main script to handle new menu options (now 11 total options)
 
 ## [0.5.0] - 2025-10-10
 
