@@ -95,11 +95,21 @@ catch {
     exit 1
 }
 
-# Create app directory if it doesn't exist
-if (-not (Test-Path -Path $appDir)) {
-    New-Item -ItemType Directory -Path $appDir -Force | Out-Null
-    Write-Host "Created app directory" -ForegroundColor Green
+# Clean up existing installation
+if (Test-Path -Path $appDir) {
+    Write-Host "Removing existing installation..." -ForegroundColor Yellow
+    try {
+        Remove-Item -Path "$appDir\*" -Recurse -Force -ErrorAction Stop
+        Write-Host "Removed existing installation files" -ForegroundColor Green
+    }
+    catch {
+        Write-Host "Warning: Could not remove all existing files: $_" -ForegroundColor Yellow
+    }
 }
+
+# Create app directory
+New-Item -ItemType Directory -Path $appDir -Force | Out-Null
+Write-Host "Created app directory" -ForegroundColor Green
 
 # Download app files from repository
 $appFiles = @(
@@ -146,10 +156,24 @@ foreach ($dir in $subDirs) {
     }
 }
 
+# Create all necessary directories first
+foreach ($dir in $subDirs) {
+    if (-not (Test-Path -Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Write-Host "Created directory: $dir" -ForegroundColor Cyan
+    }
+}
+
 # Download each file
 foreach ($file in $appFiles) {
     $targetFile = Join-Path -Path $appDir -ChildPath $file
     $fileUrl = "$appBaseUrl/$file"
+    
+    # Ensure the target directory exists
+    $targetDir = Split-Path -Parent $targetFile
+    if (-not (Test-Path -Path $targetDir)) {
+        New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    }
     
     Write-Host "Downloading $file..." -ForegroundColor Cyan
     try {
