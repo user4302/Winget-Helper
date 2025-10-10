@@ -31,20 +31,17 @@ function Test-ConsoleGuiTools {
     }
 
     # If we get here, the module needs to be installed
-    Write-Host "Microsoft.PowerShell.ConsoleGuiTools not found. Attempting to install..." -ForegroundColor Yellow
+    Write-Host "Microsoft.PowerShell.ConsoleGuiTools not found. Installing..." -ForegroundColor Yellow
     
     try {
-        # Try to install with -Force to accept all prompts
-        $installParams = @{
+        # Install the module
+        $params = @{
             Name = 'Microsoft.PowerShell.ConsoleGuiTools'
             Force = $true
             Scope = 'CurrentUser'
             ErrorAction = 'Stop'
         }
-        
-        # Try to install using the full command path
-        $psExe = (Get-Process -Id $PID).Path
-        & $psExe -NoProfile -Command "& {Install-Module @installParams}"
+        Install-Module @params
         
         # Final import attempt
         Import-Module Microsoft.PowerShell.ConsoleGuiTools -Force -ErrorAction Stop

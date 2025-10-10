@@ -1,4 +1,34 @@
-# This launcher script runs the main script with proper working directory
+# This launcher script ensures the application runs in PowerShell 7
+# and executes the main script with proper working directory
+
+# Check if running in PowerShell 7 or later
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    # Find PowerShell 7 executable
+    $ps7Path = if ($IsWindows) {
+        # Look for PowerShell 7 in common locations
+        $possiblePaths = @(
+            "$env:ProgramFiles\PowerShell\7\pwsh.exe",
+            "$env:ProgramFiles\PowerShell\7-preview\pwsh.exe",
+            "${env:ProgramFiles(x86)}\PowerShell\7\pwsh.exe",
+            "${env:ProgramFiles(x86)}\PowerShell\7-preview\pwsh.exe"
+        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        
+        if (-not $possiblePaths) {
+            Write-Host "Error: PowerShell 7 or later is required but not found." -ForegroundColor Red
+            Write-Host "Please install PowerShell 7 from https://aka.ms/powershell-release" -ForegroundColor Yellow
+            exit 1
+        }
+        $possiblePaths
+    } else {
+        'pwsh'
+    }
+    
+    # Rerun this script in PowerShell 7
+    & $ps7Path -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @args
+    exit $LASTEXITCODE
+}
+
+# If we get here, we're running in PowerShell 7 or later
 $ErrorActionPreference = 'Stop'
 
 # Get the directory where this script is located
