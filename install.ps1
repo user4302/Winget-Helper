@@ -84,9 +84,6 @@ if (-not (Test-Path -Path $targetDir)) {
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 }
 
-# Create run.ps1 launcher directly
-New-RunLauncher
-
 # Clean up existing installation
 if (Test-Path -Path $targetDir) {
     Write-Host "Removing existing installation..." -ForegroundColor Yellow
@@ -102,6 +99,9 @@ if (Test-Path -Path $targetDir) {
 # Create app directory
 New-Item -ItemType Directory -Path $appDir -Force | Out-Null
 Write-Host "Created app directory" -ForegroundColor Green
+
+# Create run.ps1 launcher (after cleanup to ensure it's not deleted)
+New-RunLauncher
 
 # Download app files from repository
 $appFiles = @(
