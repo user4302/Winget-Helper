@@ -5,9 +5,23 @@ function Test-ConsoleGuiTools {
     
     try {
         # Check if PowerShellGet is available
-        if (-not (Get-Command -Name Install-Module -ErrorAction SilentlyContinue)) {
-            Write-Error "PowerShellGet module is required but not found. It should have been installed during initialization."
-            return $false
+        try {
+            # Try to import the module first
+            Import-Module PowerShellGet -ErrorAction Stop
+        }
+        catch {
+            Write-Warning "PowerShellGet module is not available: $_"
+            try {
+                # Try to install if not available
+                Write-Host "Attempting to install PowerShellGet..." -ForegroundColor Yellow
+                Install-Module -Name PowerShellGet -Force -AllowClobber -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
+                Import-Module PowerShellGet -Force -ErrorAction Stop
+                Write-Host "PowerShellGet installed successfully" -ForegroundColor Green
+            }
+            catch {
+                Write-Error "Failed to install/load PowerShellGet: $_"
+                return $false
+            }
         }
         
         # Check if ConsoleGuiTools is already installed and can be imported

@@ -80,7 +80,6 @@ function Install-PowerShellGetIfNeeded {
         return $true
     }
     catch {
-        Write-Host "Warning: Failed to install/update PowerShellGet: $_" -ForegroundColor Yellow
         return $false
     }
 }
@@ -88,17 +87,20 @@ function Install-PowerShellGetIfNeeded {
 # Function to create the run.ps1 launcher
 function New-RunLauncher {
     $runScriptContent = @'
-# This launcher script handles the execution policy and runs the main script
-# Set execution policy for this process only
+# This launcher script runs the main script with proper working directory
 $ErrorActionPreference = 'Stop'
 
-# Set the working directory to the script's directory
-$scriptPath = $PSScriptRoot
-$mainScriptPath = Join-Path -Path $scriptPath -ChildPath "app\main.ps1"
+# Get the directory where this script is located
+$scriptDir = $PSScriptRoot
+$appDir = Join-Path -Path $scriptDir -ChildPath "app"
+$mainScriptPath = Join-Path -Path $appDir -ChildPath "main.ps1"
+
+# Change to the app directory to ensure relative paths work
+Set-Location -Path $appDir
 
 try {
-    # Run the main script with bypassed execution policy
-    & powershell -NoProfile -ExecutionPolicy Bypass -File "$mainScriptPath" @args
+    # Dot-source the main script to run in the same scope
+    . $mainScriptPath @args
     exit $LASTEXITCODE
 }
 catch {
