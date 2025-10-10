@@ -84,10 +84,6 @@ function Invoke-SearchAndDownloadPackage {
             @{
                 Name = "Version"; 
                 Expression = { $_.Version }
-            },
-            @{
-                Name = "Source"; 
-                Expression = { $_.Source }
             } |
             Out-ConsoleGridView -Title "Select packages to download (Space to select, Enter to confirm)" -OutputMode Multiple
             
@@ -98,7 +94,7 @@ function Invoke-SearchAndDownloadPackage {
                         Name    = $_.Package
                         Id      = $_.ID
                         Version = $_.Version
-                        Source  = $_.Source
+                        Source  = $packages | Where-Object { $_.Id -eq $_.ID } | Select-Object -ExpandProperty Source -First 1
                     }
                 }
             }

@@ -42,6 +42,9 @@ function Invoke-DownloadUsingCsv {
     }
     
     try {
+        # Check if ConsoleGuiTools is available
+        $guiToolsAvailable = Test-ConsoleGuiTools
+        
         $packages = Import-Csv -Path $csvPath -ErrorAction Stop | ForEach-Object {
             [PSCustomObject]@{
                 Name      = $_.Name
@@ -49,7 +52,7 @@ function Invoke-DownloadUsingCsv {
                 Version   = $_.Version
                 Available = $_.Available
                 Source    = $_.Source
-                Selected  = $true
+                Selected  = $false
             }
         }
         
@@ -58,25 +61,77 @@ function Invoke-DownloadUsingCsv {
             return
         }
         
-        Write-Host "`nFound $($packages.Count) packages in the CSV file." -ForegroundColor Green
+        $selectedPackages = @()
         
-        $packages | Format-Table Name, Id, Available -AutoSize
+        if ($guiToolsAvailable) {
+            # Use ConsoleGuiTools for selection with better formatting
+            $selected = $packages | Select-Object @{
+                Name = "Package"; 
+                Expression = { $_.Name }
+            },
+            @{
+                Name = "ID";
+                Expression = { $_.Id }
+            },
+            @{
+                Name = "Current"; 
+                Expression = { $_.Version }
+            },
+            @{
+                Name = "Available"; 
+                Expression = { $_.Available }
+            } |
+            Out-ConsoleGridView -Title "Select packages to download (Space to select, Enter to confirm)" -OutputMode Multiple
+            
+            if ($selected -and $selected.Count -gt 0) {
+                # Get the selected packages by ID
+                $selectedIds = $selected | ForEach-Object { $_.ID }
+                $selectedPackages = $packages | Where-Object { $_.Id -in $selectedIds } | ForEach-Object {
+                    $_.Selected = $true
+                    $_
+                }
+            }
+        } else {
+            # Fallback to basic selection
+            Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
+            $i = 1
+            $packages | ForEach-Object {
+                Write-Host "$i. $($_.Name) [$($_.Id)] ($($_.Version) -> $($_.Available))" -ForegroundColor Cyan
+                $i++
+            }
+            Write-Host "0. Cancel" -ForegroundColor Yellow
+
+            $selection = Read-Host "`nEnter the numbers of the packages to download (comma-separated) or press Enter to cancel"
+            
+            if (-not [string]::IsNullOrWhiteSpace($selection)) {
+                $indices = $selection -split ',' | ForEach-Object { [int]$_ - 1 } | Where-Object { $_ -ge 0 -and $_ -lt $packages.Count }
+                $selectedPackages = $indices | ForEach-Object { 
+                    $packages[$_].Selected = $true
+                    $packages[$_]
+                }
+            }
+        }
         
-        $confirmation = Read-Host "`nDo you want to download these packages? (Y/N)"
-        if ($confirmation -ne 'Y' -and $confirmation -ne 'y') {
+        if ($selectedPackages.Count -eq 0) {
+            Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+            return
+        }
+        
+        Write-Host "`nSelected $($selectedPackages.Count) packages for download:" -ForegroundColor Green
+        $selectedPackages | Format-Table Name, Id, Available -AutoSize
+        
+        $confirm = Read-Host "`nDo you want to download these packages? (Y/N)"
+        if ($confirm -ne 'Y' -and $confirm -ne 'y') {
             Write-Host "Download cancelled by user." -ForegroundColor Yellow
             return
         }
         
         $downloadDir = Get-DownloadDirectory
         if ($downloadDir) {
-            Download-OfflineInstallers -Packages $packages -BaseDownloadDirectory $downloadDir
+            Download-OfflineInstallers -Packages $selectedPackages -BaseDownloadDirectory $downloadDir
         }
-    }
-    catch {
-        Write-Host "Error processing CSV file: $_" -ForegroundColor Red
-        if ($_.Exception -match "does not exist") {
-            Write-Host "The specified file or directory does not exist." -ForegroundColor Red
-        }
+    } catch {
+        Write-Host "An error occurred while processing the CSV file: $_" -ForegroundColor Red
+        Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
     }
 }

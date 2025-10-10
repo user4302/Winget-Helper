@@ -39,13 +39,13 @@ function Invoke-ImportUpdatesFromCsv {
     else {
         $csvPath = $inputPath
     }
-    
     if (-not (Test-Path -Path $csvPath -PathType Leaf)) {
         Write-Host "CSV file not found: $csvPath" -ForegroundColor Red
         return
     }
     
     try {
+        $guiToolsAvailable = Test-ConsoleGuiTools
         $packages = Import-Csv -Path $csvPath -ErrorAction Stop
         
         if ($packages.Count -eq 0) {
@@ -62,11 +62,58 @@ function Invoke-ImportUpdatesFromCsv {
             return
         }
         
-        Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
-        $packages | Select-Object -First 5 | Format-Table -AutoSize
-        if ($packages.Count -gt 5) {
-            Write-Host "... and $($packages.Count - 5) more packages" -ForegroundColor Gray
+        $selectedPackages = @()
+        
+        if ($guiToolsAvailable) {
+            # Use ConsoleGuiTools for selection with better formatting
+            $selected = $packages | Select-Object @{
+                Name = "Package"; 
+                Expression = { $_.Name }
+            },
+            @{
+                Name = "ID";
+                Expression = { $_.Id }
+            },
+            @{
+                Name = "Current"; 
+                Expression = { $_.Version }
+            },
+            @{
+                Name = "Available"; 
+                Expression = { $_.Available }
+            } |
+            Out-ConsoleGridView -Title "Select packages to install (Space to select, Enter to confirm)" -OutputMode Multiple
+            
+            if ($selected -and $selected.Count -gt 0) {
+                # Get the selected packages by ID
+                $selectedIds = $selected | ForEach-Object { $_.ID }
+                $selectedPackages = $packages | Where-Object { $_.Id -in $selectedIds }
+            }
+        } else {
+            # Fallback to basic selection
+            Write-Host "`nFound $($packages.Count) packages in the CSV file:" -ForegroundColor Green
+            $i = 1
+            $packages | ForEach-Object {
+                Write-Host "$i. $($_.Name) [$($_.Id)] ($($_.Version) -> $($_.Available))" -ForegroundColor Cyan
+                $i++
+            }
+            Write-Host "0. Cancel" -ForegroundColor Yellow
+
+            $selection = Read-Host "`nEnter the numbers of the packages to install (comma-separated) or press Enter to cancel"
+            
+            if (-not [string]::IsNullOrWhiteSpace($selection)) {
+                $indices = $selection -split ',' | ForEach-Object { [int]$_ - 1 } | Where-Object { $_ -ge 0 -and $_ -lt $packages.Count }
+                $selectedPackages = $indices | ForEach-Object { $packages[$_] }
+            }
         }
+        
+        if ($selectedPackages.Count -eq 0) {
+            Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+            return
+        }
+        
+        Write-Host "`nSelected $($selectedPackages.Count) packages for installation:" -ForegroundColor Green
+        $selectedPackages | Format-Table Name, Id, Available -AutoSize
         
         $confirm = Read-Host "`nDo you want to install these packages? (Y/N)"
         if ($confirm -ne 'Y' -and $confirm -ne 'y') {
@@ -77,10 +124,9 @@ function Invoke-ImportUpdatesFromCsv {
         $successCount = 0
         $failCount = 0
         
-        foreach ($pkg in $packages) {
+        foreach ($pkg in $selectedPackages) {
             try {
                 Write-Host "`nInstalling $($pkg.Name) ($($pkg.Id))..." -ForegroundColor Cyan
-                
                 $installArgs = @(
                     "install",
                     "--id", $pkg.Id,

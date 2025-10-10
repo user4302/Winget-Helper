@@ -7,12 +7,53 @@ function Invoke-DownloadPendingUpdates {
         return
     }
     
-    Write-Host "`nFound $($updates.Count) available updates:" -ForegroundColor Cyan
-    foreach ($_ in $updates) {
-        Write-Host "- $($_.Name) ($($_.Id)) - $($_.Version) -> $($_.Available)" -ForegroundColor White
-    }
+    # Check if ConsoleGuiTools is available
+    $guiToolsAvailable = Test-ConsoleGuiTools
     
-    $selectedUpdates = $updates | Out-GridView -Title "Select packages to download" -PassThru
+    $selectedUpdates = @()
+    
+    if ($guiToolsAvailable) {
+        # Use ConsoleGuiTools for selection with better formatting
+        $selected = $updates | Select-Object @{
+            Name = "Package"; 
+            Expression = { $_.Name }
+        },
+        @{
+            Name = "ID";
+            Expression = { $_.Id }
+        },
+        @{
+            Name = "Current"; 
+            Expression = { $_.Version }
+        },
+        @{
+            Name = "Available"; 
+            Expression = { $_.Available }
+        } |
+        Out-ConsoleGridView -Title "Select packages to download (Space to select, Enter to confirm)" -OutputMode Multiple
+        
+        if ($selected -and $selected.Count -gt 0) {
+            # Get the selected packages by ID
+            $selectedIds = $selected | ForEach-Object { $_.ID }
+            $selectedUpdates = $updates | Where-Object { $_.Id -in $selectedIds }
+        }
+    } else {
+        # Fallback to basic selection
+        Write-Host "`nFound $($updates.Count) available updates:" -ForegroundColor Cyan
+        $i = 1
+        $updates | ForEach-Object {
+            Write-Host "$i. $($_.Name) [$($_.Id)] ($($_.Version) -> $($_.Available))" -ForegroundColor Cyan
+            $i++
+        }
+        Write-Host "0. Cancel" -ForegroundColor Yellow
+
+        $selection = Read-Host "`nEnter the numbers of the packages to download (comma-separated) or press Enter to cancel"
+        
+        if (-not [string]::IsNullOrWhiteSpace($selection)) {
+            $indices = $selection -split ',' | ForEach-Object { [int]$_ - 1 } | Where-Object { $_ -ge 0 -and $_ -lt $updates.Count }
+            $selectedUpdates = $indices | ForEach-Object { $updates[$_] }
+        }
+    }
     
     if ($selectedUpdates -and $selectedUpdates.Count -gt 0) {
         $downloadDir = Get-DownloadDirectory
@@ -34,8 +75,9 @@ function Invoke-DownloadPendingUpdates {
                 Write-Host "No valid packages selected for download." -ForegroundColor Yellow
             }
         }
-    }
-    else {
-        Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+    } else {
+        if (-not $guiToolsAvailable) {
+            Write-Host "No packages selected or selection cancelled." -ForegroundColor Yellow
+        }
     }
 }

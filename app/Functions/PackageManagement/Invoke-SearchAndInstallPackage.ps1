@@ -129,28 +129,15 @@ function Invoke-SearchAndInstallPackage {
             return
         }
 
-        # Confirm installation with version information
-        $confirmationMessage = "You are about to install:`n" +
-                             "Package: $($selectedPackage.Name)`n" +
-                             "Version: $($selectedPackage.Version)`n" +
-                             "ID: $($selectedPackage.Id)`n" +
-                             "Source: $($selectedPackage.Source)`n`n" +
-                             "Do you want to continue?"
-
-        # Show confirmation dialog
-        $confirm = $true
-        if ($guiToolsAvailable) {
-            $confirm = [PSCustomObject]@{
-                Action = "Install"
-                Package = $selectedPackage.Name
-                Version = $selectedPackage.Version
-                ID = $selectedPackage.Id
-            } | Out-ConsoleGridView -Title $confirmationMessage -OutputMode Single
-        } else {
-            Write-Host "`n$confirmationMessage" -ForegroundColor Yellow
-            $response = Read-Host "(Y/N)"
-            $confirm = ($response -eq 'Y' -or $response -eq 'y')
-        }
+        # Show installation details and get confirmation
+        Write-Host "`n=== Package Installation ===" -ForegroundColor Cyan
+        Write-Host "Package: $($selectedPackage.Name)" -ForegroundColor White
+        Write-Host "Version: $($selectedPackage.Version)" -ForegroundColor White
+        Write-Host "ID: $($selectedPackage.Id)" -ForegroundColor White
+        Write-Host "Source: $($selectedPackage.Source)" -ForegroundColor White
+        
+        $response = Read-Host "`nDo you want to install this package? (Y/N)"
+        $confirm = ($response -eq 'Y' -or $response -eq 'y')
 
         if ($confirm) {
             # Install the package
