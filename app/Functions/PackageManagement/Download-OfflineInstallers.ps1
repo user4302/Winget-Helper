@@ -29,14 +29,14 @@ function Download-OfflineInstallers {
             'Name'    = if ($_.Name.Length -gt 30) { $_.Name.Substring(0, 27) + '...' } else { $_.Name }
             'ID'      = if ($_.Id.Length -gt 25) { $_.Id.Substring(0, 22) + '...' } else { $_.Id }
             'Current' = $_.Version
-            '→'       = '→'
+            '->'      = '->'
             'New'     = $_.Available
         }
     }
     
     $table | Format-Table -AutoSize -Wrap | Out-String -Width 150 | ForEach-Object {
         $line = $_
-        if ($line -match '^\s*Name\s+ID\s+Current\s+→\s+New\s*$') {
+        if ($line -match '^\s*Name\s+ID\s+Current\s+-+>\s+New\s*$') {
             Write-Host $line.TrimEnd() -ForegroundColor Cyan
             Write-Host ('-' * $line.TrimEnd().Length) -ForegroundColor DarkGray
         }

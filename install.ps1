@@ -153,8 +153,12 @@ foreach ($file in $appFiles) {
     
     Write-Host "Downloading $file..." -ForegroundColor Cyan
     try {
+        # Download file with explicit UTF-8 encoding and proper line endings
         $fileContent = Invoke-WebRequest -Uri $fileUrl -UseBasicParsing -ErrorAction Stop
-        $fileContent.Content | Out-File -FilePath $targetFile -Encoding UTF8 -Force
+        # Convert line endings to CRLF for Windows compatibility
+        $content = $fileContent.Content -replace "`r?`n", "`r`n"
+        # Save with UTF-8 encoding and proper line endings
+        [System.IO.File]::WriteAllText($targetFile, $content, [System.Text.Encoding]::UTF8)
         Write-Host "  ✓ Downloaded $file" -ForegroundColor Green
     }
     catch {
