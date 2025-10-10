@@ -201,9 +201,15 @@ $batchContent | Out-File -FilePath $batchPath -Encoding ASCII -Force
 Write-Host "Created $scriptName.cmd launcher" -ForegroundColor Green
 
 # Add to PATH if needed
-Write-Host "Adding $envPath to your user PATH..." -ForegroundColor Cyan
-[Environment]::SetEnvironmentVariable('Path', "$envPath", 'User')
-Write-Host "Added $envPath to your user PATH" -ForegroundColor Green
+$currentPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($currentPath -notlike "*$envPath*") {
+    Write-Host "Adding $envPath to your user PATH..." -ForegroundColor Cyan
+    [Environment]::SetEnvironmentVariable('Path', "$currentPath;$envPath", 'User')
+    Write-Host "Added $envPath to your user PATH" -ForegroundColor Green
+}
+else {
+    Write-Host "$envPath is already in your user PATH" -ForegroundColor Green
+}
 
 Write-Host "`nInstallation complete!" -ForegroundColor Green
 Write-Host "You can now run '$scriptName' from any terminal" -ForegroundColor Green
