@@ -126,7 +126,8 @@ $appFiles = @(
     "Functions/PackageManagement/Invoke-InstallFromCsv.ps1",
     "Functions/PackageManagement/Invoke-InstallSpecificUpdates.ps1",
     "Functions/PackageManagement/Invoke-ListAvailableUpdates.ps1",
-    "Functions/PackageManagement/Invoke-SearchAndDownloadPackage.ps1"
+    "Functions/PackageManagement/Invoke-SearchAndDownloadPackage.ps1",
+    "Functions/PackageManagement/Invoke-SearchAndInstallPackage.ps1"
 )
 
 # Create necessary subdirectories first
