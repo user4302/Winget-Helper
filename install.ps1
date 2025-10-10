@@ -14,17 +14,28 @@ Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
 
 # Configuration
 $scriptName = "wuh"
-$repoBaseUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/app"
+$repoBaseUrl = "https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper"
 $targetDir = "$env:LOCALAPPDATA\winget-upgrade-helper"
 $batchPath = Join-Path -Path $targetDir -ChildPath "$scriptName.cmd"
+$appDir = Join-Path -Path $targetDir -ChildPath "app"
+
+# Repository paths
+$runScriptUrl = "$repoBaseUrl/-/raw/main/run.ps1"
+$appBaseUrl = "$repoBaseUrl/-/raw/main/app"
 
 # Function to download a file from the repository
 function Get-RepoFile {
     param (
-        [string]$relativePath
+        [string]$relativePath,
+        [string]$baseUrl = $appBaseUrl
     )
-    $url = "$repoBaseUrl/$relativePath"
-    $targetPath = Join-Path -Path $targetDir -ChildPath $relativePath
+    
+    $url = "$baseUrl/$relativePath"
+    $targetPath = if ($baseUrl -eq $appBaseUrl) {
+        Join-Path -Path $appDir -ChildPath (Split-Path -Path $relativePath -Leaf)
+    } else {
+        Join-Path -Path $targetDir -ChildPath (Split-Path -Path $relativePath -Leaf)
+    }
     
     # Ensure target directory exists
     $targetDirPath = Split-Path -Parent $targetPath
@@ -71,9 +82,26 @@ if (-not (Test-Path -Path $targetDir)) {
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 }
 
-# Download app folder structure and files
+# Download run.ps1 from the root of the repository
+Write-Host "Downloading run.ps1..." -ForegroundColor Cyan
+try {
+    $runScriptContent = Invoke-WebRequest -Uri $runScriptUrl -UseBasicParsing -ErrorAction Stop
+    $runScriptContent.Content | Out-File -FilePath (Join-Path -Path $targetDir -ChildPath "run.ps1") -Encoding UTF8 -Force
+    Write-Host "Downloaded run.ps1" -ForegroundColor Green
+}
+catch {
+    Write-Host "Error downloading run.ps1 : $_" -ForegroundColor Red
+    exit 1
+}
+
+# Create app directory if it doesn't exist
+if (-not (Test-Path -Path $appDir)) {
+    New-Item -ItemType Directory -Path $appDir -Force | Out-Null
+    Write-Host "Created app directory" -ForegroundColor Green
+}
+
+# Download app files from repository
 $appFiles = @(
-    "run.ps1",
     "main.ps1",
     "Functions/Helpers/Get-DownloadDirectory.ps1",
     "Functions/Helpers/Get-DownloadsFolder.ps1",
@@ -101,12 +129,37 @@ $appFiles = @(
     "Functions/PackageManagement/Invoke-SearchAndDownloadPackage.ps1"
 )
 
-foreach ($file in $appFiles) {
-    Get-RepoFile -relativePath $file
+# Create necessary subdirectories first
+$subDirs = $appFiles | ForEach-Object { 
+    $dir = Split-Path -Parent $_
+    if ($dir) { Join-Path -Path $appDir -ChildPath $dir }
+} | Where-Object { $_ -ne $null } | Select-Object -Unique
+
+foreach ($dir in $subDirs) {
+    if (-not (Test-Path -Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Write-Host "Created directory: $dir" -ForegroundColor Cyan
+    }
 }
 
-# Create the run.ps1 launcher
-New-RunLauncher
+# Download each file
+foreach ($file in $appFiles) {
+    $targetFile = Join-Path -Path $appDir -ChildPath $file
+    $fileUrl = "$appBaseUrl/$file"
+    
+    Write-Host "Downloading $file..." -ForegroundColor Cyan
+    try {
+        $fileContent = Invoke-WebRequest -Uri $fileUrl -UseBasicParsing -ErrorAction Stop
+        $fileContent.Content | Out-File -FilePath $targetFile -Encoding UTF8 -Force
+        Write-Host "  ✓ Downloaded $file" -ForegroundColor Green
+    }
+    catch {
+        Write-Host "  ✗ Error downloading $file : $_" -ForegroundColor Red
+        # Don't exit on error, continue with other files
+    }
+}
+
+# Ensure run.ps1 is executable
 
 # Create the wuh.cmd wrapper
 $batchContent = "@echo off`r`n"
