@@ -1,4 +1,5 @@
 function Invoke-InstallAllUpdates {
+    Write-Host "`n=== Install All Updates ===" -ForegroundColor Yellow
     $updates = Get-AvailableUpdates
     if ($updates.Count -eq 0) {
         Write-Host "No updates available to install." -ForegroundColor Yellow

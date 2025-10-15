@@ -1,6 +1,7 @@
 function Invoke-InstallSpecificUpdates {
     [CmdletBinding()]
     param()
+    Write-Host "`n=== Install Specific Updates ===" -ForegroundColor Yellow
     
     # Load ConsoleGuiTools if available
     $guiToolsAvailable = Test-ConsoleGuiTools

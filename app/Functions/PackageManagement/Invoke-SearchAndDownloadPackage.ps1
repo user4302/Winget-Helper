@@ -1,6 +1,7 @@
 function Invoke-SearchAndDownloadPackage {
     [CmdletBinding()]
     param()
+    Write-Host "`n=== Search And Download ===" -ForegroundColor Yellow
     
     # Check if winget is available
     if (-not $script:wingetPath) {

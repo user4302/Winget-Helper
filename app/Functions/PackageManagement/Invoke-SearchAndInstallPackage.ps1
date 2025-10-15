@@ -1,6 +1,7 @@
 function Invoke-SearchAndInstallPackage {
     [CmdletBinding()]
     param()
+    Write-Host "`n=== Search And Install ===" -ForegroundColor Yellow
 
     try {
         # Check if winget is available
