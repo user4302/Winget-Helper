@@ -22,55 +22,109 @@ function Invoke-SearchAndInstallPackage {
 
         Write-Host "`nSearching for '$searchQuery'..." -ForegroundColor Cyan
         
-        # Try to get results in JSON format first
-        $packages = @()
-        $searchOutput = & $script:wingetPath search $searchQuery --accept-source-agreements 2>$null
+        # Log the search attempt
+        Write-Log "Searching for packages with query: $searchQuery" -Level INFO
         
-        if ($searchOutput -and $searchOutput[0] -eq '[') {
-            $packages = $searchOutput | ConvertFrom-Json | ForEach-Object {
-                [PSCustomObject]@{
-                    Name    = $_.Name
-                    Id      = $_.Id
-                    Version = $_.Version
-                    Source  = $_.Source
-                }
-            }
-        } else {
-            # Fallback to text parsing if JSON output is not available
-            $searchOutput = & $script:wingetPath search $searchQuery --accept-source-agreements 2>&1 | Out-String
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "Error searching for packages. Please try again." -ForegroundColor Red
-                return
-            }
+        try {
+            # First try with broad search
+            $searchOutput = & $script:wingetPath search $searchQuery `
+                --accept-source-agreements `
+                --disable-interactivity 2>&1
             
-            $lines = $searchOutput -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-            
-            # Skip the header lines (first 3 lines)
-            for ($i = 3; $i -lt $lines.Count; $i++) {
-                $line = $lines[$i].Trim()
-                
-                if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
-                    continue
-                }
-                
-                # Split the line into columns, handling quoted fields and multiple spaces
-                $columns = $line -split '\s{2,}' | Where-Object { $_ -ne '' }
-                
-                if ($columns.Count -ge 4) {
-                    $packages += [PSCustomObject]@{
-                        Name    = $columns[0].Trim()
-                        Id      = $columns[1].Trim()
-                        Version = $columns[2].Trim()
-                        Source  = $columns[3].Trim()
-                    }
-                }
+            # If no results, try with wildcards
+            if ($searchOutput -match "No package found" -or $searchOutput.Count -le 3) {
+                Write-Log "Initial search returned few results, trying with wildcards..." -Level INFO
+                $searchOutput = & $script:wingetPath search "*$searchQuery*" `
+                    --accept-source-agreements `
+                    --disable-interactivity 2>&1
             }
         }
+        catch {
+            Write-Log "Error during search: $_" -Level ERROR
+            $searchOutput = $_.Exception.Message
+        }
         
-        if (-not $packages -or $packages.Count -eq 0) {
-            Write-Host "No packages found matching '$searchQuery'." -ForegroundColor Yellow
+        # Check if the command was successful
+        if ($LASTEXITCODE -ne 0) {
+            $errorMessage = $searchOutput -join "`n"
+            Write-Log "Error searching for packages: $errorMessage" -Level ERROR
+            Write-Host "Error searching for packages. Please try again or check the log file for details." -ForegroundColor Red
+            Write-Host "Details: $errorMessage" -ForegroundColor DarkGray
             return
         }
+        
+        # Convert the output to an array of lines and filter out empty lines
+        $lines = $searchOutput -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        
+        # Initialize array to hold package objects
+        $packages = @()
+        $headerSkipped = $false
+        $currentPackage = $null
+        
+        # Process each line
+        foreach ($line in $lines) {
+            $line = $line.Trim()
+            
+            # Skip empty lines and separator lines
+            if ([string]::IsNullOrWhiteSpace($line) -or $line -match '^-+$') {
+                continue
+            }
+            
+            # Detect and skip the header line that contains column names
+            if (-not $headerSkipped -and $line -match '^Name\s+Id\s+Version\s+') {
+                $headerSkipped = $true
+                continue
+            }
+            
+            # Only process lines after the header
+            if (-not $headerSkipped) {
+                continue
+            }
+            
+            # Handle the case where the line might be wrapped
+            if ($line -match '^\s' -and $packages.Count -gt 0) {
+                # This is likely a continuation of the previous line
+                $packages[-1].Name += ' ' + $line.Trim()
+                continue
+            }
+            
+            # Split the line into columns, handling multiple spaces
+            $columns = $line -split '\s{2,}' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+            
+            # Ensure we have at least 4 columns (Name, ID, Version, Source)
+            if ($columns.Count -ge 4) {
+                $package = [PSCustomObject]@{
+                    Name    = $columns[0].Trim()
+                    Id      = $columns[1].Trim()
+                    Version = $columns[2].Trim()
+                    Source  = $columns[3].Trim()
+                }
+                
+                # Only add if not a duplicate
+                if (-not ($packages | Where-Object { $_.Id -eq $package.Id })) {
+                    $packages += $package
+                    Write-Log "Found package: $($package.Name) ($($package.Id)) $($package.Version) [$($package.Source)]" -Level DEBUG
+                }
+            }
+        }
+        
+        # Check if we found any packages
+        if ($packages.Count -eq 0) {
+            $message = "No packages found matching '$searchQuery'. Try a broader search term."
+            Write-Log $message -Level INFO
+            Write-Host $message -ForegroundColor Yellow
+            return
+        }
+        
+        $totalPackages = $packages.Count
+        if ($totalPackages -eq 0) {
+            Write-Host "`nNo packages found matching '$searchQuery'" -ForegroundColor Yellow
+            Write-Host "Try using a different search term or check the spelling." -ForegroundColor Gray
+            return
+        }
+        
+        Write-Log "Found $totalPackages packages matching '$searchQuery'" -Level INFO
+        Write-Host "`nFound $totalPackages packages:" -ForegroundColor Green
 
         # Display search results and get user selection
         $selectedPackage = $null
