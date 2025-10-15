@@ -47,6 +47,7 @@ $script:wingetPath = Get-Command winget -ErrorAction SilentlyContinue | Select-O
 $script:logDir = Join-Path $scriptDir "logs"
 $script:logFile = Join-Path $script:logDir "winget-helper_$(Get-Date -Format 'yyyyMMdd').log"
 $script:defaultDownloadDir = Join-Path -Path (Get-DownloadsFolder) -ChildPath 'winget'
+$script:EnableDebugLogging = $false  # Set to $true to enable debug output
 
 # Ensure log directory exists
 if (-not (Test-Path -Path $script:logDir)) {

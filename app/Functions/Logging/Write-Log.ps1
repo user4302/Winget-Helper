@@ -32,13 +32,22 @@ function Write-Log {
         }
     }
     
+    # Skip debug messages if debug logging is disabled
+    if ($Level -eq 'DEBUG' -and -not $script:EnableDebugLogging) {
+        return
+    }
+    
     # Write to console based on level if not suppressed
     if (-not $NoConsoleOutput) {
         switch ($Level) {
             'ERROR' { Write-Host $logMessage -ForegroundColor Red }
             'WARNING' { Write-Host $logMessage -ForegroundColor Yellow }
             'INFO' { Write-Host $logMessage -ForegroundColor White }
-            'DEBUG' { Write-Host $logMessage -ForegroundColor Gray }
+            'DEBUG' { 
+                if ($script:EnableDebugLogging) {
+                    Write-Host $logMessage -ForegroundColor Gray 
+                }
+            }
             'VERBOSE' { Write-Host $logMessage -ForegroundColor DarkGray }
             default { Write-Host $logMessage }
         }
@@ -50,7 +59,7 @@ function Write-Log {
     }
     
     # Also write to debug stream if enabled
-    if ($DebugPreference -ne 'SilentlyContinue' -and $Level -eq 'DEBUG') {
+    if ($DebugPreference -ne 'SilentlyContinue' -and $Level -eq 'DEBUG' -and $script:EnableDebugLogging) {
         Write-Debug $Message
     }
 }
