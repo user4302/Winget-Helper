@@ -9,17 +9,6 @@ function Install-SelectedPackages {
         return
     }
     
-    Write-Host "`nThe following packages will be installed/upgraded:" -ForegroundColor Cyan
-    foreach ($pkg in $Packages) {
-        Write-Host "- $($pkg.Name) [$($pkg.Source)] $($pkg.AvailableVersion)" -ForegroundColor White
-    }
-    
-    $confirmation = Read-Host "`nProceed with installation? (Y/N)"
-    if ($confirmation -ne 'Y' -and $confirmation -ne 'y') {
-        Write-Host "Installation cancelled." -ForegroundColor Yellow
-        return
-    }
-    
     $successCount = 0
     $failCount = 0
     
