@@ -4,6 +4,41 @@
 # Set error action preference
 $ErrorActionPreference = 'Stop'
 
+# Function to show a simple spinner
+function Show-Spinner {
+    param(
+        [Parameter(Mandatory=$true)]
+        [string]$Message,
+        [scriptblock]$ScriptBlock
+    )
+    
+    $cursorTop = [Console]::CursorTop
+    $spinner = @('|', '/', '-', '\\')
+    $spinnerIndex = 0
+    
+    # Start the job
+    $job = Start-ThreadJob -ScriptBlock $ScriptBlock
+    
+    # Show spinner while job is running
+    while ($job.State -eq 'Running') {
+        $spinnerChar = $spinner[$spinnerIndex % $spinner.Count]
+        Write-Host "`r$Message $spinnerChar" -NoNewline -ForegroundColor Cyan
+        $spinnerIndex++
+        Start-Sleep -Milliseconds 100
+    }
+    
+    # Clear the spinner line
+    Write-Host ("`r" + (' ' * ($Message.Length + 2)) + "`r") -NoNewline
+    
+    # Get the job results
+    $result = Receive-Job -Job $job -Wait -AutoRemoveJob
+    
+    # Show completion message
+    Write-Host "`r$Message ✓" -ForegroundColor Green
+    
+    return $result
+}
+
 # Import all function files
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $functionFolders = @(
@@ -13,30 +48,35 @@ $functionFolders = @(
     "Functions/Menu"
 )
 
+# Initialize counter for loaded files
+$loadedFiles = 0
+
+# Show loading message
+Write-Host "Loading Winget Upgrade Helper..." -ForegroundColor Cyan
+
 foreach ($folder in $functionFolders) {
-    Write-Host "Checking folder: $folder" -ForegroundColor Cyan
     $fullFolderPath = Join-Path -Path $scriptDir -ChildPath $folder
     if (-not (Test-Path -Path $fullFolderPath)) {
-        Write-Host "Folder not found: $fullFolderPath" -ForegroundColor Red
+        Write-Log "Folder not found: $fullFolderPath" -Level WARNING
         continue
     }
+    
     $functionFiles = Get-ChildItem -Path $fullFolderPath -Filter "*.ps1" -File -ErrorAction SilentlyContinue
     if ($functionFiles) {
-        Write-Host "Found files in $folder : $($functionFiles.Name -join ', ')" -ForegroundColor Green
         foreach ($file in $functionFiles) {
-            Write-Host "Importing: $($file.FullName)" -ForegroundColor Cyan
             try {
                 . $file.FullName
+                $loadedFiles++
             }
             catch {
-                Write-Host "Failed to import $($file.FullName): $_" -ForegroundColor Red
+                Write-Log "Failed to import $($file.FullName): $_" -Level ERROR
             }
         }
     }
-    else {
-        Write-Host "No .ps1 files found in $folder" -ForegroundColor Yellow
-    }
 }
+
+# Clear the loading line
+Write-Host ("`r" + (' ' * 30) + "`r") -NoNewline
 
 # Now that all functions are loaded, we can use them
 # Global variables
