@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Winget Upgrade Helper! We appreci
 
 ### Reporting Issues
 
-If you find a bug or have a feature request, please open an issue on GitHub. When reporting a bug, please include:
+If you find a bug or have a feature request, please open an issue on GitLab. When reporting a bug, please include:
 
 - A clear description of the issue
 - Steps to reproduce the problem
@@ -29,11 +29,11 @@ If you find a bug or have a feature request, please open an issue on GitHub. Whe
    - Document new features and update documentation
 
 3. Test your changes thoroughly:
-   - Run the test scripts
+   - Run the main script with different scenarios
    - Test on different Windows versions if possible
    - Verify backward compatibility
 
-4. Submit a pull request with a clear description of your changes:
+4. Submit a merge request with a clear description of your changes:
    - Reference any related issues
    - Explain the purpose of the changes
    - Include any relevant test results
@@ -52,7 +52,7 @@ If you find a bug or have a feature request, please open an issue on GitHub. Whe
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/yourusername/winget-upgrade-helper.git
+   git clone https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper.git
    cd winget-upgrade-helper
    ```
 
@@ -65,14 +65,7 @@ If you find a bug or have a feature request, please open an issue on GitHub. Whe
 3. Make your changes and test them:
 
    ```powershell
-   .\test_script.ps1
-   .\test_parameters.ps1
-   ```
-
-4. Run the linter to check for issues:
-
-   ```powershell
-   Invoke-ScriptAnalyzer -Path .\winget-upgrade-helper.ps1 -Severity @('Error', 'Warning')
+   .\run.ps1
    ```
 
 ## Code Style
@@ -85,18 +78,20 @@ If you find a bug or have a feature request, please open an issue on GitHub. Whe
 
 ## Testing
 
-Please ensure your changes are thoroughly tested. The project includes test scripts that should be run before submitting a pull request:
+Please ensure your changes are thoroughly tested. Test your changes by:
 
-- `test_script.ps1` - Basic functionality tests
-- `test_parameters.ps1` - Command-line parameter tests
+1. Running the main script with various scenarios
+2. Testing with different package types (MSI, EXE, NSIS, etc.)
+3. Verifying the installation and uninstallation process
+4. Checking the logs for proper error handling
 
-## Pull Request Process
+## Merge Request Process
 
-1. Ensure any install or build dependencies are removed before the end of the layer when doing a build.
-2. Update the README.md and CHANGELOG.md with details of changes.
-3. Increase the version number in VERSION and winget-upgrade-helper.ps1 to the new version that this Pull Request would represent.
-4. The project maintainers will review your pull request and provide feedback.
-5. Once the pull request is approved, it will be merged into the main branch.
+1. Ensure any install or build dependencies are properly handled
+2. Update the README.md and CHANGELOG.md with details of changes
+3. Increase the version number in the VERSION file
+4. The project maintainers will review your merge request and provide feedback
+5. Once the merge request is approved, it will be merged into the main branch
 
 ## Code of Conduct
 
@@ -105,3 +100,7 @@ This project adheres to the [Contributor Covenant Code of Conduct](CODE_OF_CONDU
 ## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
+
+## Support
+
+For any questions about contributing, please open an issue on GitLab: https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/issues

@@ -1,184 +1,74 @@
-# Winget Upgrade Helper
+# Winget Upgrade Helper 🚀
 
-[![Version](https://img.shields.io/badge/version-0.5.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.3-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![PowerShell](https://img.shields.io/badge/PowerShell-7.0+-blue.svg)](https://docs.microsoft.com/en-us/powershell/)
 
-A powerful PowerShell module to help manage Windows package updates using winget with an intuitive interface and advanced features. This tool simplifies package management with a modular architecture, user-friendly menu system, batch operations, and comprehensive logging.
+A powerful PowerShell module that simplifies Windows package management using winget with an intuitive interface and advanced features. This tool streamlines software updates with a modular architecture, user-friendly menu system, batch operations, and comprehensive logging.
 
-> **Note:** Version 0.5.1 introduces improved package installation confirmation and CLI experience. Please uninstall any previous versions before upgrading.
+## Features ✨
 
-## ✨ Features
+- 🔍 **Check for updates** - Scan all winget sources for available updates
+- 📦 **Batch operations** - Install, update, or remove multiple packages at once
+- 💾 **Export/Import** - Save and load package lists as CSV files for offline management
+- 🛠️ **Multi-installer support** - Handles MSI, EXE, NSIS, Inno Setup, MSIX/APPX, and ZIP packages
+- 🎨 **Interactive interface** - User-friendly menu system with color-coded output
+- 📊 **Progress tracking** - Visual indicators and detailed installation reporting
+- 🔍 **Package search** - Search and install packages directly from the repository
+- 📝 **Comprehensive logging** - Automatic log rotation with 30-day retention
+- 🖥️ **Admin handling** - Automatic privilege detection and elevation prompts
 
-### Core Functionality
-- ✅ Check for available updates across all sources
-- 📋 List updates in a clean, readable table format
-- ⚡ Install updates individually or in batches
-- 🔍 Search and install packages directly from the repository with clear CLI confirmation
-- 💾 Export/import update lists via CSV
-- 📥 Download and install offline packages
+## Tech Stack / Built With 🛠️
 
-### Package Installation
-- 🛠️ Supports multiple installer types:
-  - MSI packages with silent installation
-  - EXE installers with automatic silent switch detection
-  - NSIS (Nullsoft) installers
-  - Inno Setup installers
-  - MSIX/APPX packages
-  - ZIP file extraction
-- 🔄 Automatic installer type detection
-- 🔒 Admin rights verification for system-level installations
-- 📦 Batch processing of multiple packages
+- ![PowerShell](https://img.shields.io/badge/PowerShell-7.0+-5391FE?logo=powershell) PowerShell 7.0+
+- ![Windows](https://img.shields.io/badge/Windows-10/11-0078D4?logo=windows) Windows Package Manager (winget)
+- ![Git](https://img.shields.io/badge/GLab-FC6D26?logo=gitlab) Version Control
 
-### Enhanced Experience
-- 🎨 Color-coded console output with improved readability
-- 📊 Progress indicators for long operations
-- 🔍 Search and filter packages
-- 📝 Comprehensive logging system
-- 🔄 Automatic log rotation (30-day retention)
-- 🔒 Admin privilege detection and handling
-- 📋 Package installation preview
-- 📊 Detailed installation progress reporting
+## Prerequisites
 
-### Advanced Features
-- 🖥️ Both interactive and non-interactive modes
-- 📁 Customizable download and installation directories
-- 📋 CSV import/export for batch operations
-- 🔍 Detailed package information and version comparison
-- 🎯 Interactive mode for selecting updates to install
-- 📊 Version comparison and management
-- 🛡️ Safety features like `-WhatIf` and `-Force` parameters
-- 📝 Comprehensive error handling and recovery
-- 🚀 Optimized performance for large package lists
+- Windows 10/11
+- PowerShell 7.0 or later
+- Windows Package Manager (winget) installed
+- Administrator rights (required for installations)
+- Internet connection (for package downloads and updates)
 
-## 🚀 Getting Started
+## Installation 📥
 
-### Installation
+### One-Line Install (Recommended)
 
 ```powershell
-# Run the installer script
+irm https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/install.ps1 | iex
+```
+
+### Manual Installation
+
+```bash
+# Clone the repository
+git clone https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper.git
+cd winget-upgrade-helper
+
+# Run the installer
 .\install.ps1
 ```
 
-This will:
-1. Create a directory in `%LOCALAPPDATA%\winget-upgrade-helper`
-2. Download all necessary files
-3. Add the directory to your PATH
-4. Create a `wuh` command for easy access
+This will create a `wuh` command that you can use from any terminal.
 
-### Usage
+## Usage / Quick Start ⚡
 
-```powershell
+```bash
 # Start the interactive menu
 wuh
 
-# Or run specific commands
+# Run specific commands
 wuh list
 wuh install <package>
 wuh update
 ```
 
-### Prerequisites
-
-- Windows 10/11
-- PowerShell 7.0 or later
-- Windows Package Manager (winget) installed
-
-## 🚀 Installation
-
-### One-Line Install (Recommended)
-
-Open a PowerShell terminal and run:
-
-```powershell
-# Install or update wuh
-irm https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/install.ps1 | iex
-```
-
-This will:
-
-- Automatically bypass execution policy for the installation
-- Create `%LOCALAPPDATA%\winget-upgrade-helper\` if it doesn't exist
-- Download the latest `wuh.ps1`
-- Create a `wuh.cmd` wrapper
-- Add the directory to your PATH
-
-### Uninstalling
-
-To remove wuh and clean up:
-
-```powershell
-irm https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/raw/main/uninstall.ps1 | iex
-```
-
-Or if you have the script locally:
-
-```powershell
-.\uninstall.ps1
-```
-
-### Manual Installation
-
-1. Download the latest `wuh.ps1` from the [releases page](https://gitlab.com/your-username/winget-upgrade-helper/-/releases)
-2. Place it in a directory in your system PATH
-3. (Optional) Create a `wuh.cmd` file in the same directory with:
-   ```cmd
-   @echo off
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0wuh.ps1" %*
-   ```
-
-## 💻 Usage
-
-### Quick Start
-
-After installation, simply open any terminal and type:
-
-```bash
-wuh
-```
-
-### Running as Administrator
-
-For installation tasks, run as Administrator:
-
-```bash
-# Windows Terminal
-wuh
-
-# Or if you need to elevate:
-Start-Process wt -Verb RunAs -ArgumentList "wuh"
-```
-
-### Package Management Workflow
-
-1. **Check for updates** (Option 1)
-2. **Export updates** to CSV (Option 6) for review
-3. **Download packages** (Option 7) using the exported CSV
-4. **Install packages** (Option 8) from the downloaded files
-
-### Directory Structure
-
-Packages are organized in the following structure:
-```
-winget/
-  ├── Package.Id.1/
-  │   └── installer.exe
-  └── Package.Id.2/
-      └── installer.msi
-```
-
-## 🎯 Features
-
-### Core Functionality
-
-- 🔍 **Check for updates** - Scan all winget sources for available updates
-- 📦 **Batch operations** - Install, update, or remove multiple packages at once
-- 💾 **Export/Import** - Save and load package lists as CSV files
-- 📂 **Organized storage** - Automatic directory structure for downloaded packages
-
-### Menu Options
+### Main Menu Options
 
 1. **List available updates** - Shows all available updates
-2. **Install specific updates** - Select which updates to install from a list
+2. **Install specific updates** - Select which updates to install
 3. **Install all updates** - Installs all available updates (requires admin)
 4. **Check winget version** - Displays the installed winget version
 5. **Search and download package** - Search for and download packages
@@ -188,35 +78,32 @@ winget/
 9. **View logs** - View application logs
 0. **Quit** - Exits the program
 
-### Interactive Package Selection
+## Project Structure 📂
 
-When you choose option 2 (Install specific updates), you'll see an interactive interface where you can:
+```
+winget-upgrade-helper/
+├── app/
+│   ├── Functions/
+│   │   ├── Helpers/          # Utility functions
+│   │   ├── Logging/          # Logging functionality
+│   │   ├── Menu/             # Menu system functions
+│   │   └── PackageManagement/ # Core package operations
+│   ├── logs/                 # Application logs
+│   └── main.ps1             # Main application script
+├── install.ps1               # Installation script
+├── run.ps1                   # PowerShell 7 launcher
+├── uninstall.ps1             # Uninstallation script
+├── VERSION                   # Current version
+└── README.md                 # This file
+```
 
-- Use the **Up/Down arrow keys** to navigate the list
-- Press **Space** to select/deselect a package
-- Press **Enter** to confirm your selection and proceed with installation
-Selected packages will be marked with `[X]` and the current selection will be indicated with `->`.
+## Configuration 🔧
 
-After confirming your selection, you'll see a summary of the packages to be installed and be asked to confirm before proceeding.
+### Environment Variables
 
-### System Requirements
-
-- Windows 10/11
-- PowerShell 5.1+ (7.0+ recommended)
-- Windows Package Manager (winget) - [Installation Guide](https://docs.microsoft.com/en-us/windows/package-manager/winget/)
-- Administrator rights (required for installations)
-- Internet connection (for package downloads and updates)
-
-### First-Time Setup
-
-1. Ensure winget is installed (comes with Windows 11 by default)
-2. Open a new terminal and run:
-   ```bash
-   winget --version
-   ```
-3. If not found, install winget from the [Microsoft Store](https://apps.microsoft.com/store/detail/app-installer/9NBLGGH4NNS1)
-
-## 🛠️ Advanced Usage
+- `WUH_DEBUG` - Enable debug logging when set to `1`
+- `WUH_CACHE_DIR` - Custom cache directory path
+- `WUH_DOWNLOAD_DIR` - Custom download directory
 
 ### Command Line Arguments
 
@@ -231,43 +118,61 @@ wuh -Force
 wuh -DownloadPath "D:\Downloads\winget-packages"
 ```
 
-### Environment Variables
+## Development / Running Locally 🏗️
 
-- `WUH_DEBUG` - Enable debug logging when set to `1`
-- `WUH_CACHE_DIR` - Custom cache directory path
-- `WUH_DOWNLOAD_DIR` - Custom download directory
+```bash
+# Clone the repository
+git clone https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper.git
+cd winget-upgrade-helper
 
-## 🐛 Troubleshooting
+# Run the main script directly
+.\app\main.ps1
 
-### Common Issues
-
-#### Execution Policy Error
-If you get an error about execution policy, run:
-```powershell
-Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+# Or use the launcher
+.\run.ps1
 ```
 
-#### Missing Installers
-- Ensure packages are downloaded to the correct directory
-- Check that the package ID matches the directory name
-- Verify you have sufficient permissions to access the download directory
+## Testing 🧪
 
-#### Installation Failures
-- Run the script as Administrator
-- Check the logs for detailed error information
-- Ensure you have enough disk space for installations
+The project includes comprehensive error handling and logging. Test your changes by:
 
-### Viewing Logs
-Use Option 9 from the main menu to view detailed logs of all operations.
+1. Running the main script with different scenarios
+2. Checking the logs in `app/logs/` directory
+3. Testing with various package types and installer formats
 
-## Contributing
+## Building for Production 🏭
 
-Contributions are welcome! Please read the [contributing guidelines](CONTRIBUTING.md) before submitting a pull request.
+The project is ready for production use. To create a release:
 
-## License
+1. Update the version in the `VERSION` file
+2. Update `CHANGELOG.md` with new features
+3. Test the installation and uninstallation scripts
+4. Commit and tag the release
+
+## Deployment 🚀
+
+The tool is deployed via the installation script which:
+- Creates a directory in `%LOCALAPPDATA%\winget-upgrade-helper`
+- Downloads all necessary files
+- Adds the directory to your PATH
+- Creates a `wuh` command for easy access
+
+## Contributing 🤝
+
+We welcome contributions! Please read our [Contributing Guidelines](CONTRIBUTING.md) before submitting a pull request.
+
+For any questions, bug reports, feature requests, or security concerns, please open an issue on GitLab: https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/issues
+
+## License 📄
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## Changelog
+## Support & Contact 👋
 
-See [CHANGELOG.md](CHANGELOG.md) for a list of changes in each version.
+For any questions, bug reports, feature requests, or security concerns, please open an issue on GitLab: https://gitlab.com/user4302_Projects/coding/powershell/winget-upgrade-helper/-/issues. No email or direct messaging support is available.
+
+## Acknowledgments 🙏
+
+- Thanks to the Windows Package Manager team for creating winget
+- Appreciation to the PowerShell community for inspiration and best practices
+- Gratitude to all contributors who help improve this project

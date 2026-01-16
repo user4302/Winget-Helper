@@ -29,6 +29,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replaced ConsoleGuiTools with default CLI for package installation confirmation
 - Improved CLI confirmation display with clear package details
 
+## [0.5.3] - 2024-01-16
+
+### Added
+- Comprehensive documentation update with proper GitLab URLs
+- Enhanced README with structured sections and badges
+- New SECURITY.md file for vulnerability reporting
+- Updated CONTRIBUTING.md with GitLab-specific guidelines
+- MIT LICENSE file added
+
+### Changed
+- Updated version references throughout documentation
+- Improved project structure documentation
+- Enhanced installation and usage instructions
+- Better organization of features and technical stack information
+
+### Fixed
+- Corrected GitLab repository URLs in all documentation
+- Updated version badge to reflect current version 0.5.3
+
+## [0.5.1] - Previous Release
+
+### Added
+- Improved package installation confirmation
+- Enhanced CLI experience
+- Better package management workflow
+
+### Changed
+- Updated installation process
+- Improved user interface
+- Enhanced error handling
+
 ## [0.5.0] - 2025-10-10
 
 ### Added
